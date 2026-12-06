@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { NavLink, Route, Routes } from 'react-router-dom'
+import OffersPanel from '../components/admin/OffersPanel'
+import OrdersPanel from '../components/admin/OrdersPanel'
+import ProductsPanel from '../components/admin/ProductsPanel'
+import { fieldClass } from '../lib/format'
+import { usePageTitle } from '../lib/usePageTitle'
+
+const PASSWORD = 'admin123'
+const SESSION_KEY = 'pp-admin'
+
+export default function Admin() {
+  const [authed, setAuthed] = useState(() => sessionStorage.getItem(SESSION_KEY) === '1')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  usePageTitle('Admin')
+
+  function unlock(event) {
+    event.preventDefault()
+    if (password === PASSWORD) {
+      sessionStorage.setItem(SESSION_KEY, '1')
+      setAuthed(true)
+      setError('')
+      return
+    }
+    setError('Incorrect password.')
+  }
+
+  if (!authed) {
+    return (
+      <section className="mx-auto grid min-h-[70vh] max-w-sm place-items-center px-4 py-20">
+        <form onSubmit={unlock} className="w-full">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">Pace & Pulse</p>
+          <h1 className="mt-2 text-3xl font-semibold uppercase tracking-tight">Admin</h1>
+          <label className="mt-6 block">
+            <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Password</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={fieldClass}
+              autoFocus
+            />
+          </label>
+          {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+          <button type="submit" className="mt-4 w-full bg-ink px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] text-white">
+            Enter
+          </button>
+        </form>
+      </section>
+    )
+  }
+
+  return (
+    <section className="mx-auto max-w-[1440px] px-4 py-10 md:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">Studio</p>
+          <h1 className="mt-2 text-4xl font-semibold uppercase tracking-tight">Admin</h1>
+        </div>
+        <button
+          type="button"
+          className="text-xs uppercase tracking-[0.16em] text-neutral-500"
+          onClick={() => {
+            sessionStorage.removeItem(SESSION_KEY)
+            setAuthed(false)
+          }}
+        >
+          Lock
+        </button>
+      </div>
+      <div className="mt-8 flex flex-wrap gap-2">
+        {[
+          ['/admin', 'Orders'],
+          ['/admin/products', 'Products & Inventory'],
+          ['/admin/offers', 'Offers & Promos'],
+        ].map(([path, label]) => (
+          <NavLink
+            key={path}
+            to={path}
+            end={path === '/admin'}
+            className={({ isActive }) =>
+              `border px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] ${
+                isActive ? 'border-ink bg-ink text-white' : 'border-line'
+              }`
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
+      </div>
+      <div className="mt-8">
+        <Routes>
+          <Route index element={<OrdersPanel />} />
+          <Route path="products" element={<ProductsPanel />} />
+          <Route path="offers" element={<OffersPanel />} />
+        </Routes>
+      </div>
+    </section>
+  )
+}

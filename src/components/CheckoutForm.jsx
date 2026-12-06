@@ -1,0 +1,159 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useCart } from '../context/CartContext'
+import { useLang } from '../context/LanguageContext'
+import { useStore } from '../context/StoreContext'
+import { DELIVERY_FEES, fieldClass, formatBdt, labelClass } from '../lib/format'
+import { orderTotals, placeOrder, rememberOrder } from '../lib/orders'
+import PromoField from './PromoField'
+import ThresholdBar from './ThresholdBar'
+
+const EMPTY = { name: '', phone: '', address: '', zone: 'inside_dhaka' }
+
+export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) {
+  const navigate = useNavigate()
+  const { t } = useLang()
+  const { settings } = useStore()
+  const { promo, clearPromo } = useCart()
+  const [form, setForm] = useState(EMPTY)
+  const [errors, setErrors] = useState({})
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const totals = orderTotals(items, form.zone, { threshold: settings, promo })
+
+  function update(key, value) {
+    setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  function validate() {
+    const next = {}
+    if (form.name.trim().length < 2) next.name = t('nameError')
+    if (!/^01\d{9}$/.test(form.phone.trim())) next.phone = t('phoneError')
+    if (form.address.trim().length < 8) next.address = t('addressError')
+    if (!items.length) next.form = t('itemError')
+    return next
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    const next = validate()
+    setErrors(next)
+    setMessage('')
+    if (Object.keys(next).length) return
+
+    setPending(true)
+    try {
+      const order = await placeOrder({
+        customer: {
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          address: form.address.trim(),
+          zone: form.zone,
+        },
+        items,
+        promo: totals.promoOff > 0 ? promo : null,
+        threshold: settings,
+      })
+      rememberOrder(order)
+      clearPromo()
+      onSuccess?.(order)
+      navigate('/order-success', { state: { order } })
+    } catch (error) {
+      setMessage(error.message || 'The order could not be saved.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form id={id} onSubmit={submit} className="scroll-mt-24 border border-line bg-white p-5 md:p-6">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">{t('cod')}</p>
+      <h2 className="mt-1 text-xl font-semibold tracking-tight">{t('checkoutTitle')}</h2>
+      <p className="mt-2 text-sm text-neutral-600">{t('checkoutNote')}</p>
+
+      <div className="mt-5">
+        <ThresholdBar quote={totals} />
+      </div>
+      <div className="mt-4">
+        <PromoField subtotal={totals.subtotal} />
+      </div>
+
+      <div className="mt-5 space-y-4">
+        <label className="block">
+          <span className={labelClass}>{t('fullName')}</span>
+          <input className={fieldClass} value={form.name} autoComplete="name" onChange={(event) => update('name', event.target.value)} />
+          {errors.name && <span className="mt-1 block text-xs text-red-600">{errors.name}</span>}
+        </label>
+        <label className="block">
+          <span className={labelClass}>{t('phone')}</span>
+          <input
+            className={fieldClass}
+            value={form.phone}
+            inputMode="numeric"
+            autoComplete="tel"
+            maxLength={11}
+            placeholder="01XXXXXXXXX"
+            onChange={(event) => update('phone', event.target.value.replace(/\D/g, '').slice(0, 11))}
+          />
+          {errors.phone && <span className="mt-1 block text-xs text-red-600">{errors.phone}</span>}
+        </label>
+        <label className="block">
+          <span className={labelClass}>{t('address')}</span>
+          <textarea
+            className={`${fieldClass} min-h-24 resize-y`}
+            value={form.address}
+            autoComplete="street-address"
+            onChange={(event) => update('address', event.target.value)}
+          />
+          {errors.address && <span className="mt-1 block text-xs text-red-600">{errors.address}</span>}
+        </label>
+        <fieldset>
+          <legend className={labelClass}>{t('zone')}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[
+              ['inside_dhaka', `${t('inside')} · ${formatBdt(DELIVERY_FEES.inside_dhaka)}`],
+              ['outside_dhaka', `${t('outside')} · ${formatBdt(DELIVERY_FEES.outside_dhaka)}`],
+            ].map(([zone, label]) => (
+              <label key={zone} className={`flex items-center gap-2 border px-3 py-3 text-sm ${form.zone === zone ? 'border-ink' : 'border-line'}`}>
+                <input type="radio" name={`${id}-zone`} checked={form.zone === zone} onChange={() => update('zone', zone)} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+
+      <dl className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
+        <div className="flex justify-between gap-3">
+          <dt className="text-neutral-500">{t('subtotal')}</dt>
+          <dd>{formatBdt(totals.subtotal)}</dd>
+        </div>
+        {totals.promoOff > 0 && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-neutral-500">{t('promo')}</dt>
+            <dd>−{formatBdt(totals.promoOff)}</dd>
+          </div>
+        )}
+        <div className="flex justify-between gap-3">
+          <dt className="text-neutral-500">{t('delivery')}</dt>
+          <dd>{totals.fee === 0 ? t('free') : formatBdt(totals.fee)}</dd>
+        </div>
+        <div className="flex justify-between gap-3 text-base font-semibold">
+          <dt>{t('grandTotal')}</dt>
+          <dd>{formatBdt(totals.total)}</dd>
+        </div>
+      </dl>
+
+      {errors.form && <p className="mt-3 text-sm text-red-600">{errors.form}</p>}
+      {message && <p className="mt-3 text-sm text-red-600">{message}</p>}
+
+      <button
+        type="submit"
+        disabled={pending || !items.length}
+        className="mt-5 w-full bg-ink px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] text-white disabled:opacity-40"
+      >
+        {pending ? t('placing') : t('placeOrder')}
+      </button>
+    </form>
+  )
+}

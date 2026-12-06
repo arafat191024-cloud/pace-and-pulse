@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #111111;
+  --color-studio: #f6f6f6;
+  --color-gold: #c59b27;
+  --color-line: #ececec;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
+  background: #ffffff;
+  color: #111111;
+  font-family: Inter, "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body.printing-memo * {
+    visibility: hidden;
+  }
+
+  body.printing-memo .print-sheet,
+  body.printing-memo .print-sheet * {
+    visibility: visible;
+  }
+
+  body.printing-memo .print-sheet {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #fff;
+  }
+
+  body,
+  main {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+::selection {
+  background: #111111;
+  color: #ffffff;
+}
