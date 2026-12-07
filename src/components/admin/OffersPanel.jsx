@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from '../../context/StoreContext'
 import { fieldClass, formatBdt, labelClass } from '../../lib/format'
+import { unpackText } from '../../lib/localeText'
 import {
   createPromo,
   deleteBanner,
@@ -16,7 +17,23 @@ import {
   setPromoActive,
 } from '../../lib/offers'
 
-const emptyBanner = () => ({ id: null, title: '', subtitle: '', link_url: '', image_url: '' })
+const emptyBanner = () => ({ id: null, title: '', title_bn: '', subtitle: '', subtitle_bn: '', link_url: '', image_url: '' })
+
+function bannerDraft(banner) {
+  const title = unpackText(banner.title, 'en')
+  const titleBn = unpackText(banner.title, 'bn')
+  const subtitle = unpackText(banner.subtitle, 'en')
+  const subtitleBn = unpackText(banner.subtitle, 'bn')
+  return {
+    id: banner.id,
+    title,
+    title_bn: titleBn === title ? '' : titleBn,
+    subtitle,
+    subtitle_bn: subtitleBn === subtitle ? '' : subtitleBn,
+    link_url: banner.link_url || '',
+    image_url: banner.image_url || '',
+  }
+}
 const emptyPromo = () => ({ code: '', discount_type: 'percentage', discount_value: '', min_order_amount: '', expires_at: '' })
 
 export default function OffersPanel() {
@@ -105,8 +122,11 @@ export default function OffersPanel() {
                 {banner.image_url && <img src={banner.image_url} alt="" className="h-full w-full object-cover" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{banner.title}</span>
-                <span className="block truncate text-xs text-neutral-500">{banner.subtitle || 'No subtitle'}</span>
+                <span className="block text-sm font-medium">{unpackText(banner.title, 'en')}</span>
+                <span className="block truncate text-xs text-neutral-500">{unpackText(banner.subtitle, 'en') || 'No subtitle'}</span>
+                {unpackText(banner.title, 'bn') !== unpackText(banner.title, 'en') && (
+                  <span className="block truncate text-xs text-neutral-500">{unpackText(banner.title, 'bn')}</span>
+                )}
                 <span className="block truncate text-xs text-neutral-500">{banner.link_url || 'No link'}</span>
               </span>
               <span className="flex flex-wrap items-center gap-2">
@@ -130,13 +150,7 @@ export default function OffersPanel() {
                   type="button"
                   className="text-[11px] uppercase tracking-[0.14em] underline"
                   onClick={() => {
-                    setBannerForm({
-                      id: banner.id,
-                      title: banner.title || '',
-                      subtitle: banner.subtitle || '',
-                      link_url: banner.link_url || '',
-                      image_url: banner.image_url || '',
-                    })
+                    setBannerForm(bannerDraft(banner))
                     setBannerFile(null)
                     setFileKey((value) => value + 1)
                   }}
@@ -147,7 +161,7 @@ export default function OffersPanel() {
                   type="button"
                   aria-label="Delete banner"
                   onClick={() => {
-                    if (!window.confirm(`Delete “${banner.title}”?`)) return
+                    if (!window.confirm(`Delete “${unpackText(banner.title, 'en')}”?`)) return
                     run(`delete-${banner.id}`, () => deleteBanner(banner.id), setBannerMessage, 'Banner deleted.')
                   }}
                 >
@@ -184,12 +198,20 @@ export default function OffersPanel() {
             {bannerForm.id ? 'Edit banner' : 'Add banner'}
           </p>
           <label>
-            <span className={labelClass}>Title</span>
+            <span className={labelClass}>Title (English)</span>
             <input className={fieldClass} value={bannerForm.title} onChange={(event) => setBannerForm({ ...bannerForm, title: event.target.value })} />
           </label>
           <label>
-            <span className={labelClass}>Subtitle</span>
+            <span className={labelClass}>Title (বাংলা)</span>
+            <input className={fieldClass} value={bannerForm.title_bn} onChange={(event) => setBannerForm({ ...bannerForm, title_bn: event.target.value })} />
+          </label>
+          <label>
+            <span className={labelClass}>Subtitle (English)</span>
             <input className={fieldClass} value={bannerForm.subtitle} onChange={(event) => setBannerForm({ ...bannerForm, subtitle: event.target.value })} />
+          </label>
+          <label>
+            <span className={labelClass}>Subtitle (বাংলা)</span>
+            <input className={fieldClass} value={bannerForm.subtitle_bn} onChange={(event) => setBannerForm({ ...bannerForm, subtitle_bn: event.target.value })} />
           </label>
           <label className="sm:col-span-2">
             <span className={labelClass}>Link</span>
@@ -204,6 +226,7 @@ export default function OffersPanel() {
               className="block w-full text-sm"
               onChange={(event) => setBannerFile(event.target.files?.[0] || null)}
             />
+            <span className="mt-1 block text-xs text-neutral-500">Uploaded photos are compressed to WebP and stored in the product-images bucket. Arrows set the shuffle order.</span>
             <input
               className={`${fieldClass} mt-2`}
               placeholder="Or paste an image URL"

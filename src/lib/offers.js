@@ -1,5 +1,6 @@
 import { friendlyError, supabase } from './supabase'
 import { uploadImageFiles } from './inventory'
+import { packText } from './localeText'
 
 function requireClient() {
   if (!supabase) throw new Error('Supabase is not configured.')
@@ -12,17 +13,17 @@ export async function loadAllBanners() {
   return result.data || []
 }
 
-export async function saveBanner({ id, title, subtitle, link_url, image_url, file, sort_order }) {
+export async function saveBanner({ id, title, title_bn, subtitle, subtitle_bn, link_url, image_url, file, sort_order }) {
   requireClient()
-  const name = title.trim()
-  if (!name) throw new Error('Banner title is required.')
+  const name = packText(title, title_bn)
+  if (!String(title || '').trim()) throw new Error('Banner title is required.')
   const uploaded = file ? await uploadImageFiles([file], 'banners') : []
   const image = uploaded[0] || String(image_url || '').trim()
   if (!image) throw new Error('Add a banner image.')
   const payload = {
     title: name,
-    subtitle: subtitle.trim(),
-    link_url: link_url.trim() || null,
+    subtitle: packText(subtitle, subtitle_bn),
+    link_url: String(link_url || '').trim() || null,
     image_url: image,
   }
   if (id) {
@@ -75,6 +76,11 @@ export async function saveStoreSettings(row) {
     threshold_enabled: Boolean(row.threshold_enabled),
     threshold_title: row.threshold_title.trim() || 'Free Delivery',
     threshold_amount: amount,
+  }
+  if (row.low_stock_threshold != null && row.low_stock_threshold !== '') {
+    const limit = Number(row.low_stock_threshold)
+    if (!Number.isFinite(limit) || limit < 0) throw new Error('Low-stock threshold must be 0 or more.')
+    payload.low_stock_threshold = Math.round(limit)
   }
   const result = row.id
     ? await supabase.from('store_settings').update(payload).eq('id', row.id).select('*').single()

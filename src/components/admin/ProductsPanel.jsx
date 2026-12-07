@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useCatalog } from '../../context/CatalogContext'
 import BulkImport from './BulkImport'
 import { formatBdt, slugify } from '../../lib/format'
-import { hexColor, loadInventory, saveProduct } from '../../lib/inventory'
+import { hexColor, loadInventory, saveProduct, setVariantStock } from '../../lib/inventory'
+import { loadStoreSettings, saveStoreSettings } from '../../lib/offers'
 
 const SIZE_OPTIONS = {
   shoes: ['40', '41', '42', '43', '44'],
@@ -23,6 +24,60 @@ const emptyForm = () => ({
   colors: [{ name: 'Cloud White', hex: '#E7E7E7' }],
   variants: [{ size: '40', color: 'Cloud White', stock_quantity: 5 }],
 })
+
+function VariantStock({ variant, low, onSaved }) {
+  const [value, setValue] = useState(String(variant.stock_quantity ?? 0))
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setValue(String(variant.stock_quantity ?? 0))
+  }, [variant.stock_quantity])
+
+  async function save(next) {
+    const quantity = Math.max(0, Math.round(Number(next) || 0))
+    setValue(String(quantity))
+    setPending(true)
+    setError('')
+    try {
+      await setVariantStock(variant.id, quantity)
+      await onSaved()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap items-center gap-1 text-xs">
+        <span className={`min-w-0 flex-1 ${low ? 'font-semibold text-red-700' : 'text-neutral-600'}`}>
+          {variant.size} / {variant.color}
+          {Number(variant.stock_quantity) === 0 ? ' · Out of stock' : low ? ' · Low' : ''}
+        </span>
+        <button type="button" disabled={pending} className="border border-line px-2 py-1" onClick={() => save(Number(value) - 1)} aria-label="Decrease stock">
+          −
+        </button>
+        <input
+          type="number"
+          min="0"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          className="w-14 border border-line px-1 py-1 text-center"
+          aria-label={`${variant.size} ${variant.color} stock`}
+        />
+        <button type="button" disabled={pending} className="border border-line px-2 py-1" onClick={() => save(Number(value) + 1)} aria-label="Increase stock">
+          +
+        </button>
+        <button type="button" disabled={pending || !variant.id} className="px-1 uppercase tracking-wider underline" onClick={() => save(value)}>
+          Save
+        </button>
+      </div>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  )
+}
 
 function formFromProduct(product) {
   const colors = product.colors.length
@@ -59,6 +114,10 @@ export default function ProductsPanel() {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [settingsRow, setSettingsRow] = useState(null)
+  const [threshold, setThreshold] = useState('5')
+  const [lowOnly, setLowOnly] = useState(false)
+  const [thresholdMessage, setThresholdMessage] = useState('')
 
   async function reloadInventory() {
     try {
@@ -70,6 +129,20 @@ export default function ProductsPanel() {
     }
     await refresh()
   }
+
+  useEffect(() => {
+    let active = true
+    loadStoreSettings()
+      .then((row) => {
+        if (!active || !row) return
+        setSettingsRow(row)
+        if (row.low_stock_threshold != null) setThreshold(String(row.low_stock_threshold))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -141,11 +214,72 @@ export default function ProductsPanel() {
   }
 
   const sizes = SIZE_OPTIONS[form.category] || SIZE_OPTIONS.shoes
+  const limit = Number.isFinite(Number(threshold)) ? Number(threshold) : 5
+  const lowLines = inventory.flatMap((product) =>
+    product.variants
+      .filter((variant) => Number(variant.stock_quantity) <= limit)
+      .map((variant) => ({ product, variant })),
+  )
+  const visibleInventory = lowOnly
+    ? inventory.filter((product) => product.variants.some((variant) => Number(variant.stock_quantity) <= limit))
+    : inventory
+
+  async function saveThreshold(event) {
+    event.preventDefault()
+    setThresholdMessage('')
+    try {
+      const saved = await saveStoreSettings({
+        id: settingsRow?.id,
+        threshold_enabled: settingsRow?.threshold_enabled ?? true,
+        threshold_title: settingsRow?.threshold_title || 'Free Delivery',
+        threshold_amount: settingsRow?.threshold_amount ?? 3500,
+        low_stock_threshold: threshold,
+      })
+      setSettingsRow(saved)
+      setThresholdMessage('Low-stock threshold saved.')
+    } catch (err) {
+      setThresholdMessage(err.message)
+    }
+  }
 
   return (
     <div className="space-y-8">
+      <section className="border border-line bg-studio p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-[0.16em]">Low-stock alert</h2>
+            <p className="mt-2 text-sm text-neutral-700">
+              {lowLines.length
+                ? `${lowLines.length} size${lowLines.length === 1 ? '' : 's'} at or below ${limit}. ${lowLines.filter((line) => Number(line.variant.stock_quantity) === 0).length} out of stock.`
+                : `No sizes are at or below ${limit}.`}
+            </p>
+          </div>
+          <form onSubmit={saveThreshold} className="flex flex-wrap items-end gap-2">
+            <label>
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Threshold</span>
+              <input type="number" min="0" value={threshold} onChange={(event) => setThreshold(event.target.value)} className="w-24 border border-line bg-white px-2 py-2 text-sm" />
+            </label>
+            <button type="submit" className="border border-ink bg-white px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em]">
+              Save
+            </button>
+            <button type="button" onClick={() => setLowOnly((current) => !current)} className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] ${lowOnly ? 'bg-ink text-white' : 'border border-line bg-white'}`}>
+              {lowOnly ? 'Showing low stock' : 'Filter low stock'}
+            </button>
+          </form>
+        </div>
+        {thresholdMessage && <p className="mt-2 text-sm text-neutral-700">{thresholdMessage}</p>}
+        {!!lowLines.length && (
+          <ul className="mt-3 space-y-1 text-sm">
+            {lowLines.map((line) => (
+              <li key={`${line.product.id}-${line.variant.id || line.variant.size}-${line.variant.color}`}>
+                {line.product.name} · {line.variant.size} / {line.variant.color} · {Number(line.variant.stock_quantity) === 0 ? 'Out of stock' : `${line.variant.stock_quantity} left`}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <BulkImport onDone={reloadInventory} />
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
         <form id="product-editor" onSubmit={submit} className="space-y-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold uppercase tracking-[0.16em]">{form.id ? 'Edit product' : 'New product'}</h2>
@@ -343,24 +477,34 @@ export default function ProductsPanel() {
               {catalogError ? ` ${catalogError}` : ''}
             </p>
           )}
-          <ul className="mt-4 space-y-3">
-            {inventory.map((product) => {
+          <ul className="mt-4 space-y-4">
+            {visibleInventory.map((product) => {
               const stock = product.variants.reduce((sum, variant) => sum + Number(variant.stock_quantity || 0), 0)
               return (
-                <li key={product.id} className="flex gap-3">
-                  <span className="h-14 w-12 shrink-0 bg-studio">
-                    {product.images[0] && <img src={product.images[0]} alt="" className="h-full w-full object-cover" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{product.name}</span>
-                    <span className="block text-xs text-neutral-500">
-                      {product.category} · {formatBdt(product.compareAt || product.price)}
-                      {product.compareAt ? ` / ${formatBdt(product.price)}` : ''} · {stock} in stock
+                <li key={product.id} className="border border-line p-3">
+                  <div className="flex gap-3">
+                    <span className="h-14 w-12 shrink-0 bg-studio">
+                      {product.images[0] && <img src={product.images[0]} alt="" className="h-full w-full object-cover" />}
                     </span>
-                    <button type="button" className="mt-1 text-[11px] uppercase tracking-[0.14em] underline" onClick={() => beginEdit(product)}>
-                      Edit
-                    </button>
-                  </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{product.name}</span>
+                      <span className="block text-xs text-neutral-500">
+                        {product.category} · {formatBdt(product.compareAt || product.price)}
+                        {product.compareAt ? ` / ${formatBdt(product.price)}` : ''} · {stock} in stock
+                      </span>
+                      <button type="button" className="mt-1 text-[11px] uppercase tracking-[0.14em] underline" onClick={() => beginEdit(product)}>
+                        Edit
+                      </button>
+                    </span>
+                  </div>
+                  {product.variants.map((variant) => (
+                    <VariantStock
+                      key={variant.id || `${variant.size}-${variant.color}`}
+                      variant={variant}
+                      low={Number(variant.stock_quantity) <= limit}
+                      onSaved={reloadInventory}
+                    />
+                  ))}
                 </li>
               )
             })}

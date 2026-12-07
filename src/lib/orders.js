@@ -1,6 +1,10 @@
 import { quoteOrder } from './commerce'
-import { formatBdt, zoneLabel } from './format'
+import { formatBdt, isUuid, zoneLabel } from './format'
+import { adjustStockLines } from './inventory'
+import { formatAddress } from './locations'
 import { friendlyError, supabase } from './supabase'
+
+const RESTOCK = new Set(['cancelled', 'returned'])
 
 export function orderTotals(items, zone, options) {
   return quoteOrder(items, zone, options)
@@ -27,8 +31,10 @@ export function courierText(order) {
   return [
     `Name: ${order.customer_name}`,
     `Phone: ${order.phone}`,
-    `Address: ${order.address}`,
-    `COD Total: ${formatBdt(order.total)}`,
+    `Upazila: ${order.upazila || ''}`,
+    `District: ${order.district || ''}`,
+    `Address: ${order.address || ''}`,
+    `COD Amount: ${formatBdt(order.total)}`,
   ].join('\n')
 }
 
@@ -41,7 +47,7 @@ export function whatsAppLink(order) {
     `Pace & Pulse order ${order.order_number}`,
     `Name: ${order.customer_name}`,
     `Phone: ${order.phone}`,
-    `Address: ${order.address}`,
+    `Address: ${formatAddress(order, 'en')}`,
     `Zone: ${zoneLabel(order.delivery_zone)}`,
     'Items:',
     ...lines,
@@ -64,6 +70,8 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     customer_name: customer.name,
     phone: customer.phone,
     address: customer.address,
+    district: customer.district,
+    upazila: customer.upazila,
     delivery_zone: customer.zone,
     delivery_charge: totals.fee,
     total_amount: totals.total,
@@ -81,15 +89,28 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     product_title: `${item.name} / ${item.color} / ${item.size}`,
     quantity: item.quantity,
     unit_price: item.unitPrice,
+    size: String(item.size || ''),
+    color_name: item.color || '',
+    variant_info: JSON.stringify({
+      product_id: isUuid(item.productId) ? item.productId : null,
+      color: item.color || '',
+      size: String(item.size || ''),
+    }),
     product_name: item.name,
-    size: item.size,
     color: item.color,
+    productId: item.productId,
   }))
 
   const itemsResult = await supabase.from('order_items').insert(
-    rows.map(({ product_name, size, color, ...row }) => row),
+    rows.map(({ product_name, color, productId, ...row }) => row),
   )
   if (itemsResult.error) throw new Error(friendlyError(itemsResult.error))
+
+  try {
+    await adjustStockLines(rows, -1)
+  } catch {
+    // The order is already saved. Stock can be corrected from the inventory list.
+  }
 
   return {
     ...order,
@@ -97,6 +118,8 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     customer_name: order.customer_name || customer.name,
     phone: order.phone || customer.phone,
     address: order.address || customer.address,
+    district: order.district || customer.district,
+    upazila: order.upazila || customer.upazila,
     delivery_zone: order.delivery_zone || customer.zone,
     delivery_fee: order.delivery_charge ?? order.delivery_fee ?? totals.fee,
     subtotal: totals.subtotal,
@@ -104,6 +127,17 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     promo_discount: order.discount_amount ?? totals.promoOff,
     total: order.total_amount ?? order.total ?? totals.total,
     items: rows,
+  }
+}
+
+function readVariantInfo(value) {
+  if (!value) return {}
+  if (typeof value === 'object') return value
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
   }
 }
 
@@ -123,12 +157,15 @@ export function normalizeOrder(order) {
   const rawItems = order.order_items || order.items || []
   const items = rawItems.map((item) => {
     const parsed = splitTitle(item.product_title)
+    const info = readVariantInfo(item.variant_info)
     return {
       ...parsed,
       ...item,
       product_name: item.product_name || parsed.product_name,
-      color: item.color || parsed.color,
-      size: item.size || parsed.size,
+      product_id: info.product_id || null,
+      productId: info.product_id || null,
+      color: item.color_name || item.color || info.color || parsed.color,
+      size: item.size || info.size || parsed.size,
       unit_price: Number(item.unit_price ?? item.price ?? 0),
       quantity: Number(item.quantity ?? 1),
     }
@@ -199,9 +236,23 @@ export async function searchOrders(query) {
   return { orders, error: '' }
 }
 
-export async function updateOrderStatus(id, status) {
+export async function updateOrderStatus(order, status) {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const result = await supabase.from('orders').update({ status }).eq('id', id).select('*').single()
+  const before = RESTOCK.has(order.status)
+  const after = RESTOCK.has(status)
+  const delta = before === after ? 0 : after ? 1 : -1
+  if (delta) await adjustStockLines(order.items || [], delta)
+  const result = await supabase.from('orders').update({ status }).eq('id', order.id).select('*').single()
+  if (result.error) {
+    if (delta) await adjustStockLines(order.items || [], -delta).catch(() => {})
+    throw new Error(friendlyError(result.error))
+  }
+  return result.data
+}
+
+export async function updateOrderNote(id, adminNote) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const result = await supabase.from('orders').update({ admin_note: adminNote }).eq('id', id).select('id, admin_note').single()
   if (result.error) throw new Error(friendlyError(result.error))
   return result.data
 }

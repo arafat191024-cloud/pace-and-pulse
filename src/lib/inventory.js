@@ -1,5 +1,5 @@
 import { normalizeProduct } from './catalog'
-import { slugify } from './format'
+import { isUuid, slugify } from './format'
 import { toUploadFile } from './images'
 import { friendlyError, supabase } from './supabase'
 
@@ -27,6 +27,59 @@ export async function uploadImageFiles(files, folder) {
     uploaded.push(supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl)
   }
   return uploaded
+}
+
+function readVariantInfo(value) {
+  if (!value) return {}
+  if (typeof value === 'object') return value
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+async function findVariant(line) {
+  const info = readVariantInfo(line.variant_info)
+  const namedId = line.productId || line.product_id || info.product_id
+  const size = String(line.size || info.size || '')
+  const color = String(line.color || line.color_name || info.color || '').toLowerCase()
+  let productId = isUuid(namedId) ? namedId : null
+  if (!productId) {
+    const name = String(line.name || line.product_name || '').trim()
+    if (!name) return null
+    const products = await supabase.from('products').select('id, title').eq('title', name)
+    if (products.error) throw new Error(friendlyError(products.error))
+    productId = products.data?.[0]?.id || null
+  }
+  if (!productId) return null
+  const variants = await supabase.from('product_variants').select('id, stock_quantity, size, color_name').eq('product_id', productId)
+  if (variants.error) throw new Error(friendlyError(variants.error))
+  return (
+    (variants.data || []).find(
+      (variant) => String(variant.size) === size && String(variant.color_name || '').toLowerCase() === color,
+    ) || null
+  )
+}
+
+export async function adjustStockLines(lines, delta) {
+  requireClient()
+  if (!delta || !lines?.length) return
+  for (const line of lines) {
+    const variant = await findVariant(line)
+    if (!variant) continue
+    const next = Math.max(0, Number(variant.stock_quantity || 0) + delta * Number(line.quantity || 1))
+    const result = await supabase.from('product_variants').update({ stock_quantity: next }).eq('id', variant.id)
+    if (result.error) throw new Error(friendlyError(result.error))
+  }
+}
+
+export async function setVariantStock(id, stock) {
+  requireClient()
+  const quantity = Math.max(0, Math.round(Number(stock) || 0))
+  const result = await supabase.from('product_variants').update({ stock_quantity: quantity }).eq('id', id)
+  if (result.error) throw new Error(friendlyError(result.error))
 }
 
 export async function loadInventory() {

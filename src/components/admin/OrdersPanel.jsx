@@ -3,9 +3,25 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Invoice from '../Invoice'
 import { formatBdt } from '../../lib/format'
-import { courierText, loadOrders, updateOrderStatus } from '../../lib/orders'
+import { formatAddress } from '../../lib/locations'
+import { courierText, loadOrders, updateOrderNote, updateOrderStatus } from '../../lib/orders'
 
-const STATUSES = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']
+const STATUSES = [
+  ['pending', 'Pending'],
+  ['confirmed', 'Confirmed'],
+  ['processing', 'Processing / Packed'],
+  ['shipped', 'Shipped / Out for Delivery'],
+  ['delivered', 'Delivered'],
+  ['cancelled', 'Cancelled'],
+  ['returned', 'Returned'],
+]
+
+const NEXT = {
+  pending: ['confirmed', 'Confirm'],
+  confirmed: ['processing', 'Mark packed'],
+  processing: ['shipped', 'Mark shipped'],
+  shipped: ['delivered', 'Mark delivered'],
+}
 
 export default function OrdersPanel() {
   const [orders, setOrders] = useState([])
@@ -16,6 +32,8 @@ export default function OrdersPanel() {
   const [copied, setCopied] = useState('')
   const [saving, setSaving] = useState('')
   const [memo, setMemo] = useState(null)
+  const [notes, setNotes] = useState({})
+  const [noteSaved, setNoteSaved] = useState('')
 
   useEffect(() => {
     let active = true
@@ -70,9 +88,23 @@ export default function OrdersPanel() {
     setSaving(order.id)
     setOrders((current) => current.map((item) => (item.id === order.id ? { ...item, status: next } : item)))
     try {
-      await updateOrderStatus(order.id, next)
+      await updateOrderStatus(order, next)
     } catch (err) {
       setOrders((current) => current.map((item) => (item.id === order.id ? { ...item, status: previous } : item)))
+      setError(err.message)
+    } finally {
+      setSaving('')
+    }
+  }
+
+  async function saveNote(order) {
+    setSaving(`note-${order.id}`)
+    setError('')
+    try {
+      const saved = await updateOrderNote(order.id, notes[order.id] ?? order.admin_note ?? '')
+      setOrders((current) => current.map((item) => (item.id === order.id ? { ...item, admin_note: saved.admin_note } : item)))
+      setNoteSaved(order.id)
+    } catch (err) {
       setError(err.message)
     } finally {
       setSaving('')
@@ -101,18 +133,21 @@ export default function OrdersPanel() {
     <div>
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex gap-2 overflow-x-auto">
-          {['all', ...STATUSES].map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setStatus(item)}
-              className={`shrink-0 border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] ${
-                status === item ? 'border-ink bg-ink text-white' : 'border-line'
-              }`}
-            >
-              {item}
-            </button>
-          ))}
+          {[['all', 'All'], ...STATUSES].map(([id, label]) => {
+            const count = id === 'all' ? orders.length : orders.filter((order) => order.status === id).length
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setStatus(id)}
+                className={`shrink-0 border px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] ${
+                  status === id ? 'border-ink bg-ink text-white' : 'border-line'
+                }`}
+              >
+                {label} {count}
+              </button>
+            )
+          })}
         </div>
         <input
           value={query}
@@ -131,19 +166,51 @@ export default function OrdersPanel() {
                 <p className="text-sm font-semibold">{order.order_number || order.id}</p>
                 <p className="mt-1 text-sm">{order.customer_name}</p>
                 <p className="text-sm text-neutral-600">{order.phone}</p>
-                <p className="mt-1 max-w-md text-sm text-neutral-600">{order.address}</p>
-                <p className="mt-2 text-sm font-medium">{formatBdt(order.total)}</p>
+                <p className="mt-1 max-w-md text-sm text-neutral-600">{formatAddress(order, 'en')}</p>
+                <p className="mt-2 text-sm font-medium">{formatBdt(order.total)} COD</p>
+                <label className="mt-3 block max-w-md">
+                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Internal note</span>
+                  <textarea
+                    className="min-h-16 w-full border border-line px-3 py-2 text-sm outline-none focus:border-ink"
+                    placeholder="Courier tracking ID or call note"
+                    value={notes[order.id] ?? order.admin_note ?? ''}
+                    onChange={(event) => setNotes((current) => ({ ...current, [order.id]: event.target.value }))}
+                  />
+                </label>
+                <button type="button" disabled={saving === `note-${order.id}`} onClick={() => saveNote(order)} className="mt-2 text-[11px] font-semibold uppercase tracking-[0.14em] underline">
+                  {noteSaved === order.id ? 'Note saved' : 'Save note'}
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {NEXT[order.status] && (
+                  <button
+                    type="button"
+                    disabled={saving === order.id}
+                    onClick={() => changeStatus(order, NEXT[order.status][0])}
+                    className="bg-ink px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-40"
+                  >
+                    {NEXT[order.status][1]}
+                  </button>
+                )}
+                {order.status !== 'cancelled' && order.status !== 'returned' && (
+                  <button type="button" disabled={saving === order.id} onClick={() => changeStatus(order, 'cancelled')} className="border border-line px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em]">
+                    Cancel
+                  </button>
+                )}
+                {order.status !== 'returned' && order.status !== 'cancelled' && (
+                  <button type="button" disabled={saving === order.id} onClick={() => changeStatus(order, 'returned')} className="border border-line px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em]">
+                    Returned
+                  </button>
+                )}
                 <select
                   value={order.status || 'pending'}
                   disabled={saving === order.id}
                   onChange={(event) => changeStatus(order, event.target.value)}
                   className="border border-line bg-white px-3 py-2 text-sm"
                 >
-                  {STATUSES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
+                  {STATUSES.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
                     </option>
                   ))}
                 </select>

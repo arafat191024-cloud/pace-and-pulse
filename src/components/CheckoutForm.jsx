@@ -3,23 +3,28 @@ import { useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../context/LanguageContext'
 import { useStore } from '../context/StoreContext'
-import { DELIVERY_FEES, fieldClass, formatBdt, labelClass } from '../lib/format'
+import { BD_DISTRICTS } from '../data/bdLocations'
+import { fieldClass, formatBdt, labelClass } from '../lib/format'
+import { areasForDistrict, zoneForDistrict } from '../lib/locations'
 import { orderTotals, placeOrder, rememberOrder } from '../lib/orders'
 import PromoField from './PromoField'
+import SearchSelect from './SearchSelect'
 import ThresholdBar from './ThresholdBar'
 
-const EMPTY = { name: '', phone: '', address: '', zone: 'inside_dhaka' }
+const EMPTY = { name: '', phone: '', address: '', district: '', upazila: '' }
 
 export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) {
   const navigate = useNavigate()
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const { settings } = useStore()
   const { promo, clearPromo } = useCart()
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
-  const totals = orderTotals(items, form.zone, { threshold: settings, promo })
+  const zone = form.district ? zoneForDistrict(form.district) : 'outside_dhaka'
+  const totals = orderTotals(items, zone, { threshold: settings, promo })
+  const areaOptions = areasForDistrict(form.district)
 
   function update(key, value) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -29,7 +34,9 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) 
     const next = {}
     if (form.name.trim().length < 2) next.name = t('nameError')
     if (!/^01\d{9}$/.test(form.phone.trim())) next.phone = t('phoneError')
-    if (form.address.trim().length < 8) next.address = t('addressError')
+    if (!form.district) next.district = t('districtError')
+    if (!form.upazila) next.upazila = t('upazilaError')
+    if (form.address.trim().length < 4) next.address = t('addressError')
     if (!items.length) next.form = t('itemError')
     return next
   }
@@ -48,7 +55,9 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) 
           name: form.name.trim(),
           phone: form.phone.trim(),
           address: form.address.trim(),
-          zone: form.zone,
+          district: form.district,
+          upazila: form.upazila,
+          zone,
         },
         items,
         promo: totals.promoOff > 0 ? promo : null,
@@ -97,30 +106,48 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) 
           />
           {errors.phone && <span className="mt-1 block text-xs text-red-600">{errors.phone}</span>}
         </label>
+        <SearchSelect
+          label={t('district')}
+          placeholder={t('searchDistrict')}
+          emptyLabel={t('noMatches')}
+          value={form.district}
+          onChange={(value) => setForm((current) => ({ ...current, district: value, upazila: '' }))}
+          options={BD_DISTRICTS.map((district) => ({
+            value: district.en,
+            label: lang === 'bn' ? district.bn : district.en,
+            hint: `${district.en} ${district.bn}`,
+          }))}
+        />
+        {errors.district && <span className="-mt-2 block text-xs text-red-600">{errors.district}</span>}
+        <SearchSelect
+          label={t('upazila')}
+          placeholder={form.district ? t('searchUpazila') : t('pickDistrict')}
+          emptyLabel={t('noMatches')}
+          value={form.upazila}
+          onChange={(value) => update('upazila', value)}
+          options={areaOptions.map((area) => ({
+            value: area.en,
+            label: lang === 'bn' ? area.bn : area.en,
+            hint: `${area.en} ${area.bn}`,
+          }))}
+        />
+        {errors.upazila && <span className="-mt-2 block text-xs text-red-600">{errors.upazila}</span>}
         <label className="block">
-          <span className={labelClass}>{t('address')}</span>
+          <span className={labelClass}>{t('street')}</span>
           <textarea
-            className={`${fieldClass} min-h-24 resize-y`}
+            className={`${fieldClass} min-h-20 resize-y`}
             value={form.address}
             autoComplete="street-address"
+            placeholder={t('streetPlaceholder')}
             onChange={(event) => update('address', event.target.value)}
           />
           {errors.address && <span className="mt-1 block text-xs text-red-600">{errors.address}</span>}
         </label>
-        <fieldset>
-          <legend className={labelClass}>{t('zone')}</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {[
-              ['inside_dhaka', `${t('inside')} · ${formatBdt(DELIVERY_FEES.inside_dhaka)}`],
-              ['outside_dhaka', `${t('outside')} · ${formatBdt(DELIVERY_FEES.outside_dhaka)}`],
-            ].map(([zone, label]) => (
-              <label key={zone} className={`flex items-center gap-2 border px-3 py-3 text-sm ${form.zone === zone ? 'border-ink' : 'border-line'}`}>
-                <input type="radio" name={`${id}-zone`} checked={form.zone === zone} onChange={() => update('zone', zone)} />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <p className="border border-line px-3 py-3 text-sm">
+          {form.district
+            ? `${zone === 'inside_dhaka' ? t('inside') : t('outside')} · ${totals.fee === 0 ? t('free') : formatBdt(totals.fee)}`
+            : t('zoneFromDistrict')}
+        </p>
       </div>
 
       <dl className="mt-5 space-y-2 border-t border-line pt-4 text-sm">

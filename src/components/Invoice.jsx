@@ -1,6 +1,7 @@
 import BrandLogo from './BrandLogo'
 import { useLang } from '../context/LanguageContext'
 import { formatBdt, zoneLabel } from '../lib/format'
+import { formatAddress } from '../lib/locations'
 
 export default function Invoice({ order }) {
   const { t, lang } = useLang()
@@ -39,7 +40,7 @@ export default function Invoice({ order }) {
         </div>
         <div className="sm:col-span-2">
           <dt className="text-[11px] uppercase tracking-[0.14em] text-neutral-500">{t('address')}</dt>
-          <dd>{order.address}</dd>
+          <dd>{formatAddress(order, lang)}</dd>
         </div>
       </dl>
 

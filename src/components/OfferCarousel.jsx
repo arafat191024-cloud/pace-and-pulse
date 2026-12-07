@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLang } from '../context/LanguageContext'
 import { useStore } from '../context/StoreContext'
+import { unpackText } from '../lib/localeText'
 
 export default function OfferCarousel() {
   const { banners } = useStore()
@@ -23,6 +24,8 @@ export default function OfferCarousel() {
 
   if (!count) return null
   const slide = banners[index]
+  const title = unpackText(slide.title, lang)
+  const subtitle = unpackText(slide.subtitle, lang)
 
   function go(next) {
     setIndex((next + count) % count)
@@ -44,8 +47,8 @@ export default function OfferCarousel() {
       <div className="relative flex h-full max-w-[1440px] items-end px-4 pb-5 sm:items-center sm:px-8 sm:pb-0">
         <div className="max-w-xl text-white">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/70">Pace & Pulse</p>
-          <h2 className="mt-1 text-xl font-semibold uppercase tracking-tight sm:text-3xl">{slide.title}</h2>
-          {slide.subtitle && <p className="mt-1 line-clamp-2 text-xs text-white/80 sm:text-sm">{slide.subtitle}</p>}
+          <h2 className="mt-1 text-xl font-semibold uppercase tracking-tight sm:text-3xl">{title}</h2>
+          {subtitle && <p className="mt-1 line-clamp-2 text-xs text-white/80 sm:text-sm">{subtitle}</p>}
           {slide.cta && <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.16em]">{t(slide.cta)}</p>}
         </div>
       </div>
