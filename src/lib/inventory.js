@@ -13,6 +13,12 @@ export function hexColor(value) {
   return /^#[0-9a-fA-F]{6}$/.test(withHash) ? withHash : '#111111'
 }
 
+export async function setProductImages(id, images) {
+  requireClient()
+  const result = await supabase.from('products').update({ images }).eq('id', id)
+  if (result.error) throw new Error(friendlyError(result.error))
+}
+
 export async function uploadImageFiles(files, folder) {
   requireClient()
   const uploaded = []

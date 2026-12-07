@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useCatalog } from '../../context/CatalogContext'
 import BulkImport from './BulkImport'
 import { formatBdt, slugify } from '../../lib/format'
-import { hexColor, loadInventory, saveProduct, setVariantStock } from '../../lib/inventory'
+import { hexColor, loadInventory, saveProduct, setProductImages, setVariantStock, uploadImageFiles } from '../../lib/inventory'
+import ImageDropzone from './ImageDropzone'
 import { loadStoreSettings, saveStoreSettings } from '../../lib/offers'
 
 const SIZE_OPTIONS = {
@@ -109,8 +110,9 @@ export default function ProductsPanel() {
   const [inventory, setInventory] = useState([])
   const [inventoryError, setInventoryError] = useState('')
   const [form, setForm] = useState(emptyForm)
-  const [files, setFiles] = useState([])
-  const [fileKey, setFileKey] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const [localPreviews, setLocalPreviews] = useState([])
+  const [toast, setToast] = useState('')
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -187,11 +189,42 @@ export default function ProductsPanel() {
 
   function beginEdit(product) {
     setForm(formFromProduct(product))
-    setFiles([])
-    setFileKey((value) => value + 1)
+    setLocalPreviews([])
+    setToast('')
     setMessage('')
     setError('')
     document.getElementById('product-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  async function uploadPicked(picked) {
+    const locals = picked.map((file) => URL.createObjectURL(file))
+    setLocalPreviews(locals)
+    setUploading(true)
+    setToast('')
+    setError('')
+    try {
+      const urls = await uploadImageFiles(picked, slugify(form.name || 'product'))
+      const existing = form.imageUrls
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      const images = [...urls, ...existing.filter((url) => !urls.includes(url))]
+      patch({ imageUrls: images.join('\n') })
+      if (form.id) {
+        await setProductImages(form.id, images)
+        setMessage('Image uploaded and saved on this product.')
+      } else {
+        setMessage('Image uploaded. Save the product to store this URL on the new record.')
+      }
+    } catch (err) {
+      const text = err.message || 'Could not upload the image to product-images.'
+      setToast(text)
+      setError(text)
+    } finally {
+      setLocalPreviews([])
+      setUploading(false)
+      setTimeout(() => locals.forEach((url) => URL.revokeObjectURL(url)), 0)
+    }
   }
 
   async function submit(event) {
@@ -200,11 +233,9 @@ export default function ProductsPanel() {
     setError('')
     setPending(true)
     try {
-      const title = await saveProduct({ form, files })
+      const title = await saveProduct({ form, files: [] })
       setMessage(form.id ? `Updated ${title}.` : `Saved ${title}.`)
       setForm(emptyForm())
-      setFiles([])
-      setFileKey((value) => value + 1)
       await reloadInventory()
     } catch (err) {
       setError(err.message || 'Could not save the product.')
@@ -278,6 +309,15 @@ export default function ProductsPanel() {
           </ul>
         )}
       </section>
+      {toast && (
+        <div role="alert" className="fixed bottom-4 right-4 z-50 max-w-sm border border-red-200 bg-white p-4 text-sm text-red-700 shadow-lg">
+          <p className="font-semibold">Upload failed</p>
+          <p className="mt-1">{toast}</p>
+          <button type="button" className="mt-2 text-[11px] uppercase tracking-[0.14em]" onClick={() => setToast('')}>
+            Close
+          </button>
+        </div>
+      )}
       <BulkImport onDone={reloadInventory} />
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
         <form id="product-editor" onSubmit={submit} className="space-y-6">
@@ -289,6 +329,22 @@ export default function ProductsPanel() {
               </button>
             )}
           </div>
+          <ImageDropzone
+            label="Upload Product Image"
+            multiple
+            uploading={uploading}
+            previews={[...localPreviews, ...form.imageUrls.split('\n').map((line) => line.trim()).filter(Boolean)]}
+            onPick={uploadPicked}
+          />
+          <label className="block">
+            <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Image URL fallback</span>
+            <textarea
+              className="min-h-20 w-full border border-line px-3 py-3 text-sm outline-none focus:border-ink"
+              placeholder="Optional image URLs, one per line"
+              value={form.imageUrls}
+              onChange={(event) => patch({ imageUrls: event.target.value })}
+            />
+          </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
               <span className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Name</span>
@@ -358,29 +414,6 @@ export default function ProductsPanel() {
             <button type="button" className="mt-2 text-xs uppercase tracking-wider underline" onClick={() => patch({ colors: [...form.colors, { name: 'New color', hex: '#111111' }] })}>
               Add color
             </button>
-          </div>
-
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Images</p>
-            <input
-              key={fileKey}
-              type="file"
-              accept="image/*"
-              multiple
-              className="mt-3 block w-full max-w-full text-sm"
-              onChange={(event) => setFiles(Array.from(event.target.files || []).slice(0, 6))}
-            />
-            {files.length > 0 && (
-              <p className="mt-2 text-xs text-neutral-500">
-                {files.length} file{files.length === 1 ? '' : 's'} ready. Photos are converted to WebP when the browser allows it.
-              </p>
-            )}
-            <textarea
-              className="mt-3 min-h-20 w-full border border-line px-3 py-3 text-sm outline-none focus:border-ink"
-              placeholder="Image URLs, one per line"
-              value={form.imageUrls}
-              onChange={(event) => patch({ imageUrls: event.target.value })}
-            />
           </div>
 
           <div>

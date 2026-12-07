@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from '../../context/StoreContext'
 import { fieldClass, formatBdt, labelClass } from '../../lib/format'
 import { unpackText } from '../../lib/localeText'
+import { uploadImageFiles } from '../../lib/inventory'
 import {
   createPromo,
   deleteBanner,
@@ -14,8 +15,10 @@ import {
   saveBanner,
   saveStoreSettings,
   setBannerActive,
+  setBannerImage,
   setPromoActive,
 } from '../../lib/offers'
+import ImageDropzone from './ImageDropzone'
 
 const emptyBanner = () => ({ id: null, title: '', title_bn: '', subtitle: '', subtitle_bn: '', link_url: '', image_url: '' })
 
@@ -40,8 +43,9 @@ export default function OffersPanel() {
   const { reload } = useStore()
   const [banners, setBanners] = useState([])
   const [bannerForm, setBannerForm] = useState(emptyBanner)
-  const [bannerFile, setBannerFile] = useState(null)
-  const [fileKey, setFileKey] = useState(0)
+  const [bannerUploading, setBannerUploading] = useState(false)
+  const [bannerPreview, setBannerPreview] = useState('')
+  const [toast, setToast] = useState('')
   const [settings, setSettings] = useState(null)
   const [promos, setPromos] = useState([])
   const [promoForm, setPromoForm] = useState(emptyPromo)
@@ -111,6 +115,15 @@ export default function OffersPanel() {
   return (
     <div className="space-y-10">
       {error && <p className="whitespace-pre-line text-sm text-red-600">{error}</p>}
+      {toast && (
+        <div role="alert" className="fixed bottom-4 right-4 z-50 max-w-sm border border-red-200 bg-white p-4 text-sm text-red-700 shadow-lg">
+          <p className="font-semibold">Upload failed</p>
+          <p className="mt-1">{toast}</p>
+          <button type="button" className="mt-2 text-[11px] uppercase tracking-[0.14em]" onClick={() => setToast('')}>
+            Close
+          </button>
+        </div>
+      )}
 
       <section className="border border-line p-4 sm:p-5">
         <h2 className="text-sm font-semibold uppercase tracking-[0.16em]">Auto-Shuffle Banners</h2>
@@ -151,8 +164,8 @@ export default function OffersPanel() {
                   className="text-[11px] uppercase tracking-[0.14em] underline"
                   onClick={() => {
                     setBannerForm(bannerDraft(banner))
-                    setBannerFile(null)
-                    setFileKey((value) => value + 1)
+                    setBannerPreview('')
+                    setToast('')
                   }}
                 >
                   Edit
@@ -182,12 +195,10 @@ export default function OffersPanel() {
               async () => {
                 await saveBanner({
                   ...bannerForm,
-                  file: bannerFile,
                   sort_order: banners.length,
                 })
                 setBannerForm(emptyBanner())
-                setBannerFile(null)
-                setFileKey((value) => value + 1)
+                setBannerPreview('')
               },
               setBannerMessage,
               bannerForm.id ? 'Banner updated.' : 'Banner added.',
@@ -197,6 +208,51 @@ export default function OffersPanel() {
           <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
             {bannerForm.id ? 'Edit banner' : 'Add banner'}
           </p>
+          <div className="sm:col-span-2">
+            <ImageDropzone
+              label="Upload Banner Image"
+              hint="Recommended size 1280×360 px so the slide stays clear on desktop and mobile."
+              uploading={bannerUploading}
+              previewClass="h-[120px] w-full max-w-xl object-cover"
+              previews={[bannerPreview, bannerForm.image_url].filter(Boolean)}
+              onPick={async (picked) => {
+                const file = picked[0]
+                const local = URL.createObjectURL(file)
+                setBannerPreview(local)
+                setBannerUploading(true)
+                setToast('')
+                setError('')
+                try {
+                  const [url] = await uploadImageFiles([file], 'banners')
+                  setBannerForm((current) => ({ ...current, image_url: url }))
+                  if (bannerForm.id) {
+                    await setBannerImage(bannerForm.id, url)
+                    await refresh()
+                    setBannerMessage('Banner image uploaded and saved.')
+                  } else {
+                    setBannerMessage('Banner image uploaded. Save the banner to store this URL.')
+                  }
+                } catch (err) {
+                  const text = err.message || 'Could not upload the banner image to product-images.'
+                  setToast(text)
+                  setError(text)
+                } finally {
+                  setBannerPreview('')
+                  setBannerUploading(false)
+                  URL.revokeObjectURL(local)
+                }
+              }}
+            />
+            <label className="mt-3 block">
+              <span className={labelClass}>Image URL fallback</span>
+              <input
+                className={fieldClass}
+                placeholder="Or paste an image URL"
+                value={bannerForm.image_url}
+                onChange={(event) => setBannerForm({ ...bannerForm, image_url: event.target.value })}
+              />
+            </label>
+          </div>
           <label>
             <span className={labelClass}>Title (English)</span>
             <input className={fieldClass} value={bannerForm.title} onChange={(event) => setBannerForm({ ...bannerForm, title: event.target.value })} />
@@ -217,29 +273,12 @@ export default function OffersPanel() {
             <span className={labelClass}>Link</span>
             <input className={fieldClass} placeholder="/shop/shoes or https://" value={bannerForm.link_url} onChange={(event) => setBannerForm({ ...bannerForm, link_url: event.target.value })} />
           </label>
-          <label className="sm:col-span-2">
-            <span className={labelClass}>Image</span>
-            <input
-              key={fileKey}
-              type="file"
-              accept="image/*"
-              className="block w-full text-sm"
-              onChange={(event) => setBannerFile(event.target.files?.[0] || null)}
-            />
-            <span className="mt-1 block text-xs text-neutral-500">Uploaded photos are compressed to WebP and stored in the product-images bucket. Arrows set the shuffle order.</span>
-            <input
-              className={`${fieldClass} mt-2`}
-              placeholder="Or paste an image URL"
-              value={bannerForm.image_url}
-              onChange={(event) => setBannerForm({ ...bannerForm, image_url: event.target.value })}
-            />
-          </label>
           <div className="flex flex-wrap gap-3 sm:col-span-2">
             <button type="submit" disabled={pending === 'banner'} className="bg-ink px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-40">
               {bannerForm.id ? 'Update banner' : 'Add banner'}
             </button>
             {bannerForm.id && (
-              <button type="button" className="text-xs uppercase tracking-[0.14em]" onClick={() => setBannerForm(emptyBanner())}>
+              <button type="button" className="text-xs uppercase tracking-[0.14em]" onClick={() => { setBannerForm(emptyBanner()); setBannerPreview('') }}>
                 Cancel
               </button>
             )}

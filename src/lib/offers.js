@@ -13,6 +13,12 @@ export async function loadAllBanners() {
   return result.data || []
 }
 
+export async function setBannerImage(id, image_url) {
+  requireClient()
+  const result = await supabase.from('offer_banners').update({ image_url }).eq('id', id)
+  if (result.error) throw new Error(friendlyError(result.error))
+}
+
 export async function saveBanner({ id, title, title_bn, subtitle, subtitle_bn, link_url, image_url, file, sort_order }) {
   requireClient()
   const name = packText(title, title_bn)
