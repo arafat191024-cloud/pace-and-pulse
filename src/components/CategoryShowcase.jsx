@@ -27,19 +27,19 @@ const CARDS = [
 export default function CategoryShowcase() {
   const { t } = useLang()
   return (
-    <section className="mx-auto max-w-[1440px] px-4 pb-4 pt-6 md:px-8 lg:pt-8">
+    <section className="mx-auto max-w-7xl px-4 pb-2 pt-6">
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">Edit</p>
-      <h2 className="mt-2 text-3xl font-semibold uppercase tracking-tight">{t('categories')}</h2>
-      <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+      <h2 className="mt-1 text-xl font-semibold uppercase tracking-tight">{t('categories')}</h2>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {CARDS.map((card) => (
-          <Link key={card.title} to={card.href} className="group relative aspect-[4/5] overflow-hidden bg-studio">
+          <Link key={card.title} to={card.href} className="group relative h-36 overflow-hidden rounded-lg bg-studio md:h-44">
             <img
               src={card.image}
               alt=""
               className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-            <span className="absolute bottom-4 left-4 right-4 text-sm font-semibold uppercase tracking-[0.16em] text-white">
+            <span className="absolute bottom-3 left-3 right-3 text-xs font-semibold uppercase tracking-[0.14em] text-white">
               {t(card.title)}
             </span>
           </Link>

@@ -1,10 +1,9 @@
-import { ShoppingBag } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-import { imagesFor, sizesFor, stockFor } from '../lib/catalog'
 import { useLang } from '../context/LanguageContext'
-import { formatBdt, savingsAmount } from '../lib/format'
+import { imagesFor, sizesFor, stockFor } from '../lib/catalog'
+import { discountPercent, formatBdt } from '../lib/format'
 
 export default function ProductCard({ product }) {
   const { addItem, openCart } = useCart()
@@ -13,8 +12,7 @@ export default function ProductCard({ product }) {
   const [picking, setPicking] = useState(false)
   const photos = imagesFor(product, color)
   const primary = photos[0]
-  const secondary = photos[1] || photos[0]
-  const saved = savingsAmount(product)
+  const percent = discountPercent(product)
   const sizes = sizesFor(product, color)
   const available = sizes.some((size) => stockFor(product, size, color) > 0)
 
@@ -37,48 +35,18 @@ export default function ProductCard({ product }) {
   }
 
   return (
-    <article>
-      <div className="group relative bg-studio">
-        <Link to={`/product/${product.slug}`} className="relative block aspect-[4/5] overflow-hidden">
-          {primary && (
-            <img
-              src={primary}
-              alt={product.name}
-              className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:opacity-0"
-            />
-          )}
-          {secondary && (
-            <img
-              src={secondary}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 group-hover:opacity-100"
-            />
-          )}
+    <article className="group">
+      <div className="relative bg-studio">
+        <Link to={`/product/${product.slug}`} className="relative block aspect-square overflow-hidden">
+          {primary && <img src={primary} alt={product.name} className="absolute inset-0 h-full w-full object-cover" />}
         </Link>
-        {saved > 0 && (
-          <span className="absolute left-2 top-2 bg-ink px-2 py-1 text-[10px] font-semibold tracking-wide text-white md:left-3 md:top-3">
-            {t('save', { amount: formatBdt(saved) })}
+        {percent > 0 && (
+          <span className="absolute left-1.5 top-1.5 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold text-white">
+            {percent}% OFF
           </span>
         )}
-        {product.badge && (
-          <span className="absolute right-2 top-2 bg-white px-2 py-1 text-[10px] font-semibold tracking-wider text-gold md:right-3 md:top-3">
-            {product.badge === 'Best Seller' ? t('bestSeller') : product.badge === 'Featured' ? t('featured') : product.badge}
-          </span>
-        )}
-        <button
-          type="button"
-          aria-label={`Add ${product.name}`}
-          disabled={!available}
-          onClick={() => {
-            if (sizes.length <= 1) add(sizes[0])
-            else setPicking((open) => !open)
-          }}
-          className="absolute bottom-3 right-3 grid h-9 w-9 place-items-center bg-white text-ink shadow-sm disabled:opacity-40"
-        >
-          <ShoppingBag size={16} />
-        </button>
         {picking && (
-          <div className="absolute inset-x-2 bottom-14 flex flex-wrap gap-1 bg-white p-2 shadow-sm md:inset-x-3">
+          <div className="absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1 bg-white p-1.5 shadow-sm">
             {sizes.map((size) => {
               const stock = stockFor(product, size, color)
               return (
@@ -87,7 +55,7 @@ export default function ProductCard({ product }) {
                   type="button"
                   disabled={stock === 0}
                   onClick={() => add(size)}
-                  className="min-w-9 border border-line px-2 py-1 text-xs disabled:line-through disabled:opacity-40"
+                  className="min-w-8 border border-line px-1.5 py-1 text-[11px] disabled:line-through disabled:opacity-40"
                 >
                   {size}
                 </button>
@@ -96,34 +64,49 @@ export default function ProductCard({ product }) {
           </div>
         )}
       </div>
-      <div className="mt-3">
-        <Link to={`/product/${product.slug}`} className="text-sm font-medium tracking-tight">
+      <div className="mt-2">
+        <Link to={`/product/${product.slug}`} className="line-clamp-2 text-xs font-medium leading-4 md:text-sm">
           {product.name}
         </Link>
-        <div className="mt-1 flex items-center gap-2 text-sm">
-          <span>{formatBdt(product.price)}</span>
+        <p className="mt-0.5 truncate text-[11px] text-neutral-500">
+          {t(product.category)}
+          {color ? ` · ${color}` : ''}
+        </p>
+        <div className="mt-1 flex items-baseline gap-1.5">
+          <span className="text-sm font-semibold">{formatBdt(product.price)}</span>
           {product.compareAt > product.price && (
-            <span className="text-xs text-neutral-400 line-through">{formatBdt(product.compareAt)}</span>
+            <span className="text-[11px] text-neutral-400 line-through">{formatBdt(product.compareAt)}</span>
           )}
         </div>
-        <div className="mt-2 flex gap-2">
-          {product.colors.map((swatch) => (
-            <button
-              key={swatch.name}
-              type="button"
-              aria-label={swatch.name}
-              title={swatch.name}
-              onClick={() => {
-                setColor(swatch.name)
-                setPicking(false)
-              }}
-              className={`h-3.5 w-3.5 rounded-full ${
-                color === swatch.name ? 'ring-2 ring-ink ring-offset-2' : 'ring-1 ring-black/15'
-              }`}
-              style={{ backgroundColor: swatch.hex }}
-            />
-          ))}
-        </div>
+        {product.colors.length > 1 && (
+          <div className="mt-1.5 flex gap-1.5">
+            {product.colors.map((swatch) => (
+              <button
+                key={swatch.name}
+                type="button"
+                aria-label={swatch.name}
+                title={swatch.name}
+                onClick={() => {
+                  setColor(swatch.name)
+                  setPicking(false)
+                }}
+                className={`h-3 w-3 rounded-full ${color === swatch.name ? 'ring-2 ring-ink ring-offset-1' : 'ring-1 ring-black/15'}`}
+                style={{ backgroundColor: swatch.hex }}
+              />
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={!available}
+          onClick={() => {
+            if (sizes.length <= 1) add(sizes[0])
+            else setPicking((open) => !open)
+          }}
+          className="mt-2 w-full border border-ink py-1.5 text-[11px] font-semibold uppercase tracking-wide transition group-hover:bg-ink group-hover:text-white disabled:opacity-40"
+        >
+          {t('quickAdd')}
+        </button>
       </div>
     </article>
   )

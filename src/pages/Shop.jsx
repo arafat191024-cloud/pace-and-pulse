@@ -32,9 +32,9 @@ export default function Shop() {
   }, [products, safeCategory, style])
 
   return (
-    <section className="mx-auto max-w-[1440px] px-4 py-12 md:px-8">
+    <section className="mx-auto max-w-7xl px-4 py-8">
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">{t('catalog')}</p>
-      <h1 className="mt-2 text-4xl font-semibold uppercase tracking-tight">{title}</h1>
+      <h1 className="mt-1 text-2xl font-semibold uppercase tracking-tight">{title}</h1>
       <p className="mt-3 text-sm text-neutral-600">{loading ? t('loadingEdit') : t('pieces', { count: visible.length })}</p>
       <div className="mt-8">
         <ProductGrid products={visible} loading={loading} />

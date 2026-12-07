@@ -97,6 +97,23 @@ export async function loadBanners() {
   }))
 }
 
+export async function loadActivePromos() {
+  const live = (rows) =>
+    (rows || []).filter((promo) => {
+      if (promo.is_active === false) return false
+      if (promo.expires_at && new Date(promo.expires_at).getTime() < Date.now()) return false
+      return Boolean(promo.code)
+    })
+
+  if (!supabase) return live(FALLBACK_PROMOS)
+  const result = await supabase
+    .from('promo_codes')
+    .select('code,discount_type,discount_value,min_order_amount,expires_at,is_active')
+    .eq('is_active', true)
+  if (result.error) return live(FALLBACK_PROMOS)
+  return live(result.data)
+}
+
 export async function loadSettings() {
   if (!supabase) return FALLBACK_SETTINGS
   const result = await supabase

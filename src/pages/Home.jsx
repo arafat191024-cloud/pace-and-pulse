@@ -21,11 +21,11 @@ export default function Home() {
     <>
       <OfferCarousel />
       <CategoryShowcase />
-      <section className="mx-auto max-w-[1440px] px-4 pb-14 md:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <section className="mx-auto max-w-7xl px-4 pb-12">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">{t('thisWeek')}</p>
-            <h2 className="mt-2 text-3xl font-semibold uppercase tracking-tight">{t('trending')}</h2>
+            <h2 className="mt-1 text-xl font-semibold uppercase tracking-tight md:text-2xl">{t('trending')}</h2>
           </div>
           <div className="flex gap-2 overflow-x-auto">
             {FILTERS.map((id) => (
