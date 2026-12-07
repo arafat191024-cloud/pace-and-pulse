@@ -4,7 +4,39 @@ import { adjustStockLines } from './inventory'
 import { formatAddress } from './locations'
 import { friendlyError, supabase } from './supabase'
 
-const RESTOCK = new Set(['cancelled', 'returned'])
+const RESERVED = new Set(['approved', 'confirmed', 'processing', 'shipped', 'delivered'])
+
+export function orderIsReserved(status) {
+  return RESERVED.has(status)
+}
+
+export function parseTags(value) {
+  if (Array.isArray(value)) return value.map((tag) => String(tag).trim()).filter(Boolean)
+  const raw = String(value || '').trim()
+  if (!raw) return []
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed.map((tag) => String(tag).trim()).filter(Boolean)
+    } catch {
+      return []
+    }
+  }
+  return raw.split(',').map((tag) => tag.trim()).filter(Boolean)
+}
+
+function readLog(value) {
+  if (Array.isArray(value)) return value
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
 
 export function orderTotals(items, zone, options) {
   return quoteOrder(items, zone, options)
@@ -34,6 +66,7 @@ export function courierText(order) {
     `Upazila: ${order.upazila || ''}`,
     `District: ${order.district || ''}`,
     `Address: ${order.address || ''}`,
+    `Courier: ${order.courier_name || 'Cash on Delivery'}`,
     `COD Amount: ${formatBdt(order.total)}`,
   ].join('\n')
 }
@@ -105,12 +138,6 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     rows.map(({ product_name, color, productId, ...row }) => row),
   )
   if (itemsResult.error) throw new Error(friendlyError(itemsResult.error))
-
-  try {
-    await adjustStockLines(rows, -1)
-  } catch {
-    // The order is already saved. Stock can be corrected from the inventory list.
-  }
 
   return {
     ...order,
@@ -184,7 +211,147 @@ export function normalizeOrder(order) {
     subtotal,
     delivery_fee: delivery,
     items,
+    tags: parseTags(order.tags),
+    activity_log: readLog(order.activity_log),
+    is_priority: order.is_priority === true,
+    courier_name: order.courier_name || '',
   }
+}
+
+function itemRow(orderId, line) {
+  const name = line.product_name || line.name || 'Item'
+  const color = line.color || ''
+  const size = String(line.size || '')
+  return {
+    order_id: orderId,
+    product_title: `${name} / ${color} / ${size}`,
+    quantity: Number(line.quantity) || 1,
+    unit_price: Number(line.unit_price ?? line.unitPrice) || 0,
+    size,
+    color_name: color,
+    variant_info: JSON.stringify({
+      product_id: isUuid(line.productId || line.product_id) ? line.productId || line.product_id : null,
+      color,
+      size,
+    }),
+  }
+}
+
+async function shiftReservation(order, nextStatus) {
+  const was = orderIsReserved(order.status)
+  const now = orderIsReserved(nextStatus)
+  if (was === now) return 0
+  const delta = now ? -1 : 1
+  await adjustStockLines(order.items || [], delta)
+  return delta
+}
+
+export async function saveOrderReview(order, patch) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const status = patch.status || order.status || 'pending'
+  const tags = Array.isArray(patch.tags) ? patch.tags.map((tag) => String(tag).trim()).filter(Boolean) : parseTags(patch.tags ?? order.tags)
+  const delta = await shiftReservation(order, status)
+  const entry = {
+    at: new Date().toISOString(),
+    action: patch.action || (status !== order.status ? 'status' : 'update'),
+    from: order.status || 'pending',
+    to: status,
+    courier: patch.courier_name ?? order.courier_name ?? '',
+    note: patch.admin_note ?? order.admin_note ?? '',
+  }
+  const result = await supabase
+    .from('orders')
+    .update({
+      status,
+      courier_name: (patch.courier_name ?? order.courier_name) || null,
+      tags: tags.join(', '),
+      admin_note: patch.admin_note ?? order.admin_note ?? '',
+      activity_log: [...readLog(order.activity_log), entry],
+    })
+    .eq('id', order.id)
+    .select('*')
+    .single()
+  if (result.error) {
+    if (delta) await adjustStockLines(order.items || [], -delta).catch(() => {})
+    throw new Error(friendlyError(result.error))
+  }
+  return result.data
+}
+
+export async function setOrderPriority(order, isPriority) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const entry = {
+    at: new Date().toISOString(),
+    action: 'priority',
+    from: order.status || 'pending',
+    to: order.status || 'pending',
+    note: isPriority ? 'Marked urgent' : 'Cleared urgent',
+  }
+  const result = await supabase
+    .from('orders')
+    .update({
+      is_priority: Boolean(isPriority),
+      activity_log: [...readLog(order.activity_log), entry],
+    })
+    .eq('id', order.id)
+    .select('*')
+    .single()
+  if (result.error) throw new Error(friendlyError(result.error))
+  return result.data
+}
+
+export async function replaceOrderItems(order, drafts) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const lines = drafts
+    .map((line) => ({
+      productId: line.productId || line.product_id || null,
+      product_name: line.product_name || line.name,
+      color: line.color || '',
+      size: line.size || '',
+      quantity: Number(line.quantity) || 0,
+      unit_price: Number(line.unit_price ?? line.unitPrice) || 0,
+    }))
+    .filter((line) => line.product_name && line.quantity > 0)
+
+  if (orderIsReserved(order.status)) {
+    await adjustStockLines(order.items || [], 1)
+    try {
+      await adjustStockLines(lines, -1)
+    } catch (error) {
+      await adjustStockLines(order.items || [], -1).catch(() => {})
+      throw error
+    }
+  }
+
+  const removed = await supabase.from('order_items').delete().eq('order_id', order.id)
+  if (removed.error) throw new Error(friendlyError(removed.error))
+  if (lines.length) {
+    const inserted = await supabase.from('order_items').insert(lines.map((line) => itemRow(order.id, line)))
+    if (inserted.error) throw new Error(friendlyError(inserted.error))
+  }
+
+  const subtotal = lines.reduce((sum, line) => sum + line.unit_price * line.quantity, 0)
+  const discount = Math.min(Number(order.discount_amount || order.promo_discount || 0), subtotal)
+  const fee = Number(order.delivery_fee ?? order.delivery_charge ?? 0)
+  const entry = {
+    at: new Date().toISOString(),
+    action: 'items',
+    from: order.status || 'pending',
+    to: order.status || 'pending',
+    note: `${lines.length} line(s), total ${formatBdt(Math.max(0, subtotal - discount) + fee)}`,
+  }
+  const result = await supabase
+    .from('orders')
+    .update({
+      total_amount: Math.max(0, subtotal - discount) + fee,
+      discount_amount: discount,
+      activity_log: [...readLog(order.activity_log), entry],
+    })
+    .eq('id', order.id)
+    .select('*')
+    .single()
+  if (result.error) throw new Error(friendlyError(result.error))
+  return result.data
 }
 
 export async function loadOrders() {
@@ -237,17 +404,7 @@ export async function searchOrders(query) {
 }
 
 export async function updateOrderStatus(order, status) {
-  if (!supabase) throw new Error('Supabase is not configured.')
-  const before = RESTOCK.has(order.status)
-  const after = RESTOCK.has(status)
-  const delta = before === after ? 0 : after ? 1 : -1
-  if (delta) await adjustStockLines(order.items || [], delta)
-  const result = await supabase.from('orders').update({ status }).eq('id', order.id).select('*').single()
-  if (result.error) {
-    if (delta) await adjustStockLines(order.items || [], -delta).catch(() => {})
-    throw new Error(friendlyError(result.error))
-  }
-  return result.data
+  return saveOrderReview(order, { status, action: 'status' })
 }
 
 export async function updateOrderNote(id, adminNote) {

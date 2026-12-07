@@ -61,6 +61,10 @@ body {
     background: #fff;
   }
 
+  body.printing-memo .invoice + .invoice {
+    break-before: page;
+  }
+
   body,
   main {
     background: #fff !important;
