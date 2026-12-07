@@ -30,6 +30,14 @@ export default function ContactLines({ facebook = false }) {
         <Send size={15} strokeWidth={1.75} className={icon} aria-hidden="true" />
         <span>{t('messenger')}</span>
       </a>
+      <a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className={`${row} hover:text-ink`}>
+        <svg viewBox="0 0 24 24" className="mt-0.5 h-[15px] w-[15px] shrink-0 text-neutral-400" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <rect x="4" y="4" width="16" height="16" rx="4" />
+          <circle cx="12" cy="12" r="3.5" />
+          <circle cx="17.2" cy="6.8" r="0.8" fill="currentColor" stroke="none" />
+        </svg>
+        <span>Instagram</span>
+      </a>
       {facebook && (
         <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" className="pl-[26px] text-sm text-neutral-700 hover:text-ink">
           {t('facebookPage')}

@@ -4,6 +4,7 @@ export const CONTACT = {
     { display: '01742787757', tel: 'tel:+8801742787757', whatsapp: 'https://wa.me/8801742787757' },
   ],
   facebook: 'https://www.facebook.com/paceandpulsebd',
+  instagram: 'https://www.instagram.com/paceandpulsebd/',
   messenger: 'https://m.me/paceandpulsebd',
   address: {
     en: 'Pace & Pulse Studio, Dhaka, Bangladesh',
