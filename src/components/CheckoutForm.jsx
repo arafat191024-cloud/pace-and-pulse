@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../context/LanguageContext'
 import { useStore } from '../context/StoreContext'
@@ -18,7 +19,22 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
   const { t, lang } = useLang()
   const { settings } = useStore()
   const { promo, clearPromo } = useCart()
+  const { user, profile, saveProfile } = useAuth()
   const [form, setForm] = useState(EMPTY)
+  const filled = useRef(false)
+
+  useEffect(() => {
+    if (!profile || filled.current) return
+    if (!profile.full_name && !profile.phone && !profile.address && !profile.district) return
+    filled.current = true
+    setForm((current) => ({
+      name: current.name || profile.full_name || '',
+      phone: current.phone || profile.phone || '',
+      address: current.address || profile.address || '',
+      district: current.district || profile.district || '',
+      upazila: current.upazila || profile.upazila || '',
+    }))
+  }, [profile])
   const [errors, setErrors] = useState({})
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
@@ -50,6 +66,15 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
 
     setPending(true)
     try {
+      if (user) {
+        await saveProfile({
+          full_name: form.name.trim(),
+          phone: form.phone.trim(),
+          address: form.address.trim(),
+          district: form.district,
+          upazila: form.upazila,
+        })
+      }
       const order = await placeOrder({
         customer: {
           name: form.name.trim(),
@@ -79,6 +104,13 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">{t('cod')}</p>
       <h2 className="mt-1 text-xl font-semibold tracking-tight">{t('checkoutTitle')}</h2>
       <p className="mt-2 text-sm text-neutral-600">{t('checkoutNote')}</p>
+      {!user && (
+        <p className="mt-3 text-sm text-neutral-600">
+          <Link to="/account" className="font-semibold text-ink underline">
+            {t('account')}
+          </Link>
+        </p>
+      )}
 
       {!hideThreshold && (
         <div className="mt-5">

@@ -1,4 +1,4 @@
-import { Search, ShoppingBag } from 'lucide-react'
+import { Search, ShoppingBag, User } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
@@ -42,6 +42,10 @@ export default function Navbar() {
                 বাং
               </button>
             </div>
+            <Link to="/account" aria-label={t('account')} className="flex h-10 items-center gap-1.5 px-1.5 text-[10px] font-semibold uppercase tracking-[0.12em]">
+              <User size={16} />
+              <span className="hidden sm:inline">{t('account')}</span>
+            </Link>
             <button type="button" aria-label={t('search')} className="grid h-10 w-10 place-items-center" onClick={() => setSearchOpen(true)}>
               <Search size={18} />
             </button>

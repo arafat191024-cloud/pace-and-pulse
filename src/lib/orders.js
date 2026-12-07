@@ -113,7 +113,15 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     status: 'pending',
   }
 
-  const inserted = await supabase.from('orders').insert(payload).select('*').single()
+  const session = await supabase.auth.getSession()
+  const userId = session.data.session?.user?.id
+  if (userId) payload.user_id = userId
+
+  let inserted = await supabase.from('orders').insert(payload).select('*').single()
+  if (inserted.error && payload.user_id && /user_id/i.test(inserted.error.message || '')) {
+    delete payload.user_id
+    inserted = await supabase.from('orders').insert(payload).select('*').single()
+  }
   if (inserted.error) throw new Error(friendlyError(inserted.error))
 
   const order = inserted.data
@@ -377,6 +385,34 @@ export async function loadOrders() {
     .map(normalizeOrder)
 }
 
+export async function listCustomerOrders(userId, phone) {
+  if (!supabase) return { orders: [], error: '' }
+  const jobs = []
+  if (userId) jobs.push(supabase.from('orders').select('*, order_items(*)').eq('user_id', userId).order('created_at', { ascending: false }))
+  if (phone) jobs.push(supabase.from('orders').select('*, order_items(*)').eq('phone', phone).order('created_at', { ascending: false }))
+  if (!jobs.length) return { orders: [], error: '' }
+
+  const results = await Promise.all(jobs)
+  const rows = []
+  for (const result of results) {
+    if (result.error && /user_id/i.test(result.error.message || '')) continue
+    if (result.error) return { orders: [], error: friendlyError(result.error) }
+    rows.push(...(result.data || []))
+  }
+
+  const seen = new Set()
+  const orders = rows
+    .map(normalizeOrder)
+    .filter((order) => {
+      const key = order.id || order.order_number
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+  return { orders, error: '' }
+}
+
 export async function searchOrders(query) {
   const needle = String(query || '').trim()
   const local = readRememberedOrders()
@@ -386,12 +422,19 @@ export async function searchOrders(query) {
   if (!needle) return { orders: [], error: '' }
   if (!supabase) return { orders: local, error: '' }
 
-  const [byNumber, byPhone] = await Promise.all([
-    supabase.from('orders').select('*, order_items(*)').eq('order_number', needle),
-    supabase.from('orders').select('*, order_items(*)').eq('phone', needle),
-  ])
-  const remoteError = byNumber.error || byPhone.error
-  const remote = [...(byNumber.data || []), ...(byPhone.data || [])].map(normalizeOrder)
+  const lookup = await supabase.rpc('lookup_orders', { p_query: needle })
+  let remote = []
+  let remoteError = null
+  if (!lookup.error && Array.isArray(lookup.data)) {
+    remote = lookup.data.map(normalizeOrder)
+  } else {
+    const [byNumber, byPhone] = await Promise.all([
+      supabase.from('orders').select('*, order_items(*)').eq('order_number', needle),
+      supabase.from('orders').select('*, order_items(*)').eq('phone', needle),
+    ])
+    remoteError = byNumber.error || byPhone.error
+    remote = [...(byNumber.data || []), ...(byPhone.data || [])].map(normalizeOrder)
+  }
   const seen = new Set()
   const orders = [...remote, ...local].filter((order) => {
     const key = order.order_number || order.id

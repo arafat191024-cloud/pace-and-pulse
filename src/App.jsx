@@ -1,11 +1,13 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import { AuthProvider } from './context/AuthContext'
 import { CartProvider } from './context/CartContext'
 import { CatalogProvider } from './context/CatalogContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { StoreProvider } from './context/StoreContext'
 import About from './pages/About'
+import Account from './pages/Account'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import Home from './pages/Home'
@@ -24,6 +26,7 @@ export default function App() {
       <BrowserRouter>
         <StoreProvider>
           <CatalogProvider>
+            <AuthProvider>
             <CartProvider>
               <Routes>
                 <Route element={<Layout />}>
@@ -36,6 +39,7 @@ export default function App() {
                   <Route path="track-order" element={<TrackOrder />} />
                   <Route path="policy/:slug" element={<Policy />} />
                   <Route path="about" element={<About />} />
+                  <Route path="account" element={<Account />} />
                   <Route
                     path="admin/*"
                     element={
@@ -48,6 +52,7 @@ export default function App() {
                 </Route>
               </Routes>
             </CartProvider>
+            </AuthProvider>
           </CatalogProvider>
         </StoreProvider>
       </BrowserRouter>
