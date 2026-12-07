@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import Invoice from '../components/Invoice'
 import { useLang } from '../context/LanguageContext'
-import { CONTACT } from '../lib/contact'
+import ContactLines from '../components/ContactLines'
 import { whatsAppLink } from '../lib/orders'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -53,10 +53,10 @@ export default function OrderSuccess() {
         </Link>
       </div>
       <p className="no-print mt-4 text-sm text-neutral-600">
-        {t('supportNote')}{' '}
-        <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" className="font-medium underline">
-          {t('facebookPage')}
-        </a>
+        {t('supportNote')}
+        <span className="mt-2 block">
+          <ContactLines />
+        </span>
       </p>
     </section>
   )

@@ -10,6 +10,7 @@ import About from './pages/About'
 import Account from './pages/Account'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
+import Faq from './pages/Faq'
 import Home from './pages/Home'
 import NotFound from './pages/NotFound'
 import OrderSuccess from './pages/OrderSuccess'
@@ -39,6 +40,7 @@ export default function App() {
                   <Route path="track-order" element={<TrackOrder />} />
                   <Route path="policy/:slug" element={<Policy />} />
                   <Route path="about" element={<About />} />
+                  <Route path="faq" element={<Faq />} />
                   <Route path="account" element={<Account />} />
                   <Route
                     path="admin/*"

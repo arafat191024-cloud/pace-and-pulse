@@ -1,7 +1,5 @@
-import { CONTACT } from '../lib/contact'
-
-const phone = CONTACT.phoneDisplay
-const email = CONTACT.email
+const PHONES = '01922427586 or 01742787757'
+const PHONES_BN = '01922427586 বা 01742787757'
 
 export const POLICY_POINTS = [
   {
@@ -56,8 +54,8 @@ export const POLICY_POINTS = [
   {
     title: { en: 'Call or WhatsApp support', bn: 'হটলাইন বা হোয়াটসঅ্যাপ সাপোর্ট' },
     body: {
-      en: `For a return, exchange, or delivery question, call or WhatsApp ${phone}, or email ${email}.`,
-      bn: `রিটার্ন, এক্সচেঞ্জ বা ডেলিভারি নিয়ে কথা বলতে ${phone} নম্বরে কল বা হোয়াটসঅ্যাপ করুন, অথবা ${email} এ ইমেইল করুন।`,
+      en: `For a return, exchange, or delivery question, call or WhatsApp ${PHONES}, or message us on Messenger at m.me/paceandpulsebd.`,
+      bn: `রিটার্ন, এক্সচেঞ্জ বা ডেলিভারি নিয়ে কথা বলতে ${PHONES_BN} নম্বরে কল বা হোয়াটসঅ্যাপ করুন, অথবা m.me/paceandpulsebd ঠিকানায় মেসেঞ্জারে মেসেজ দিন।`,
     },
   },
 ]
@@ -87,8 +85,8 @@ const privacyPoints = [
   {
     title: { en: 'Contact', bn: 'যোগাযোগ' },
     body: {
-      en: `To ask about your data, call or WhatsApp ${phone}, or email ${email}.`,
-      bn: `আপনার তথ্য নিয়ে জানতে ${phone} নম্বরে কল বা হোয়াটসঅ্যাপ করুন, অথবা ${email} এ ইমেইল করুন।`,
+      en: `To ask about your data, call or WhatsApp ${PHONES}, or message us on Messenger at m.me/paceandpulsebd.`,
+      bn: `আপনার তথ্য নিয়ে জানতে ${PHONES_BN} নম্বরে কল বা হোয়াটসঅ্যাপ করুন, অথবা m.me/paceandpulsebd ঠিকানায় মেসেঞ্জারে মেসেজ দিন।`,
     },
   },
 ]
