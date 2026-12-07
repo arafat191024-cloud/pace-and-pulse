@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import CartDrawer from './CartDrawer'
+import ExitGuard from './ExitGuard'
 import Footer from './Footer'
 import MobileNav from './MobileNav'
 import Navbar from './Navbar'
@@ -22,6 +23,7 @@ export default function Layout() {
       {!admin && <Footer />}
       {!admin && <MobileNav />}
       <CartDrawer />
+      <ExitGuard />
     </div>
   )
 }
