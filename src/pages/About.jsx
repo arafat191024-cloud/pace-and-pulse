@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useLang } from '../context/LanguageContext'
+import { CONTACT } from '../lib/contact'
 import { usePageTitle } from '../lib/usePageTitle'
 
 const COPY = {
@@ -80,6 +81,13 @@ export default function About() {
           </section>
         ))}
       </div>
+      <section className="mt-8 max-w-3xl border border-line p-4">
+        <h2 className="text-sm font-semibold">{t('contactUs')}</h2>
+        <p className="mt-2 text-sm leading-7 text-neutral-700">{t('supportNote')}</p>
+        <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-medium underline">
+          {t('facebookPage')}
+        </a>
+      </section>
     </article>
   )
 }

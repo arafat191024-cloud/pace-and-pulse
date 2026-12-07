@@ -19,7 +19,7 @@ function Social({ href, label, children }) {
     <a
       href={href}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       aria-label={label}
       className="grid h-9 w-9 place-items-center border border-line text-ink"
     >
@@ -92,6 +92,9 @@ export default function Footer() {
           </a>
           <a href={`mailto:${CONTACT.email}`} className="mt-1 block hover:text-ink">
             {CONTACT.email}
+          </a>
+          <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" className="mt-1 block hover:text-ink">
+            {t('facebookPage')}
           </a>
         </div>
       </div>

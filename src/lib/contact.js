@@ -2,7 +2,7 @@ export const CONTACT = {
   phone: '09610000100',
   phoneDisplay: '09610-000100',
   email: 'support@paceandpulse.com',
-  facebook: 'https://www.facebook.com/paceandpulse',
+  facebook: 'https://www.facebook.com/paceandpulsebd',
   instagram: 'https://www.instagram.com/paceandpulse',
   address: {
     en: 'Pace & Pulse Studio, Dhaka, Bangladesh',
