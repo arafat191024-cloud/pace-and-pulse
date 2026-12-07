@@ -5,6 +5,8 @@ import { CartProvider } from './context/CartContext'
 import { CatalogProvider } from './context/CatalogContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { StoreProvider } from './context/StoreContext'
+import Cart from './pages/Cart'
+import Checkout from './pages/Checkout'
 import Home from './pages/Home'
 import NotFound from './pages/NotFound'
 import OrderSuccess from './pages/OrderSuccess'
@@ -26,6 +28,8 @@ export default function App() {
                   <Route index element={<Home />} />
                   <Route path="shop/:category" element={<Shop />} />
                   <Route path="product/:slug" element={<ProductDetail />} />
+                  <Route path="cart" element={<Cart />} />
+                  <Route path="checkout" element={<Checkout />} />
                   <Route path="order-success" element={<OrderSuccess />} />
                   <Route path="track-order" element={<TrackOrder />} />
                   <Route

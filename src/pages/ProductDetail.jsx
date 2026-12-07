@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import CheckoutForm from '../components/CheckoutForm'
+import ProductCard from '../components/ProductCard'
 import SizeGuideModal from '../components/SizeGuideModal'
 import { useCart } from '../context/CartContext'
 import { useCatalog } from '../context/CatalogContext'
@@ -257,23 +258,12 @@ export default function ProductDetail() {
         <aside className="lg:col-span-3">
           <h2 className="text-sm font-semibold">{t('moreLike')}</h2>
           {!related.length && <p className="mt-3 text-xs text-neutral-500">{t('catalog')}</p>}
-          <ul className="mt-3 space-y-3">
-            {related.map((item) => {
-              const thumb = imagesFor(item, item.colors[0]?.name)[0]
-              return (
-                <li key={item.id}>
-                  <Link to={`/product/${item.slug}`} className="flex gap-2">
-                    <span className="h-16 w-14 shrink-0 overflow-hidden bg-studio">
-                      {thumb && <img src={thumb} alt="" className="h-full w-full object-cover" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="line-clamp-2 text-xs font-medium">{item.name}</span>
-                      <span className="mt-1 block text-xs font-semibold">{formatBdt(item.price)}</span>
-                    </span>
-                  </Link>
-                </li>
-              )
-            })}
+          <ul className="mt-3 space-y-4">
+            {related.map((item) => (
+              <li key={item.id}>
+                <ProductCard product={item} />
+              </li>
+            ))}
           </ul>
         </aside>
       </div>

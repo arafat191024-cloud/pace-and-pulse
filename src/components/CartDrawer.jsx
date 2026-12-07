@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext'
 import { useLang } from '../context/LanguageContext'
 import { formatBdt } from '../lib/format'
 import CheckoutForm from './CheckoutForm'
+import OfferProgress from './OfferProgress'
 
 export default function CartDrawer() {
   const { items, open, closeCart, setQty, remove, clear } = useCart()
@@ -55,6 +56,7 @@ export default function CartDrawer() {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5">
+          <OfferProgress />
           {!items.length && <p className="text-sm text-neutral-500">{t('emptyBag')}</p>}
           <ul className="space-y-5">
             {items.map((item) => (
@@ -96,6 +98,7 @@ export default function CartDrawer() {
               <div className="mt-6">
                 <CheckoutForm
                   id="cart-checkout"
+                  hideThreshold
                   items={lines}
                   onSuccess={() => {
                     clear()

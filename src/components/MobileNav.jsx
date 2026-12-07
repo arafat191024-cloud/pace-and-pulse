@@ -5,7 +5,7 @@ import { useLang } from '../context/LanguageContext'
 
 export default function MobileNav() {
   const { t } = useLang()
-  const { count, openCart } = useCart()
+  const { count } = useCart()
   const item = 'grid min-w-0 flex-1 place-items-center gap-1 py-2 text-[10px] uppercase tracking-[0.12em]'
 
   return (
@@ -23,7 +23,7 @@ export default function MobileNav() {
           <Truck size={16} />
           {t('track')}
         </NavLink>
-        <button type="button" onClick={openCart} className={`${item} text-white/80`}>
+        <NavLink to="/cart" className={({ isActive }) => `${item} ${isActive ? 'text-white' : 'text-white/55'}`}>
           <span className="relative">
             <ShoppingBag size={16} />
             {count > 0 && (
@@ -33,7 +33,7 @@ export default function MobileNav() {
             )}
           </span>
           {t('bag')}
-        </button>
+        </NavLink>
       </div>
     </nav>
   )

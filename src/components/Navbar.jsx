@@ -1,6 +1,6 @@
 import { Search, ShoppingBag } from 'lucide-react'
 import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../context/LanguageContext'
 import BrandLogo from './BrandLogo'
@@ -14,7 +14,7 @@ const LINKS = [
 ]
 
 export default function Navbar() {
-  const { count, openCart } = useCart()
+  const { count } = useCart()
   const { t, lang, setLang } = useLang()
   const [searchOpen, setSearchOpen] = useState(false)
 
@@ -45,19 +45,14 @@ export default function Navbar() {
             <button type="button" aria-label={t('search')} className="grid h-10 w-10 place-items-center" onClick={() => setSearchOpen(true)}>
               <Search size={18} />
             </button>
-            <button
-              type="button"
-              aria-label={`${t('bag')}, ${count}`}
-              className="relative grid h-10 w-10 place-items-center"
-              onClick={openCart}
-            >
+            <Link to="/cart" aria-label={`${t('bag')}, ${count}`} className="relative grid h-10 w-10 place-items-center">
               <ShoppingBag size={18} />
               {count > 0 && (
                 <span className="absolute right-1 top-1 grid min-w-4 place-items-center rounded-full bg-white px-1 text-[10px] leading-4 text-[#0B0B0B]">
                   {count}
                 </span>
               )}
-            </button>
+            </Link>
           </div>
         </div>
         <nav className="flex gap-4 overflow-x-auto px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55 md:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

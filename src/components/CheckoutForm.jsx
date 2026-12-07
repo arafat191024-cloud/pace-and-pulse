@@ -13,7 +13,7 @@ import ThresholdBar from './ThresholdBar'
 
 const EMPTY = { name: '', phone: '', address: '', district: '', upazila: '' }
 
-export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) {
+export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hideThreshold = false }) {
   const navigate = useNavigate()
   const { t, lang } = useLang()
   const { settings } = useStore()
@@ -80,9 +80,11 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout' }) 
       <h2 className="mt-1 text-xl font-semibold tracking-tight">{t('checkoutTitle')}</h2>
       <p className="mt-2 text-sm text-neutral-600">{t('checkoutNote')}</p>
 
-      <div className="mt-5">
-        <ThresholdBar quote={totals} />
-      </div>
+      {!hideThreshold && (
+        <div className="mt-5">
+          <ThresholdBar quote={totals} />
+        </div>
+      )}
       <div className="mt-4">
         <PromoField subtotal={totals.subtotal} />
       </div>
