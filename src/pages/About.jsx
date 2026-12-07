@@ -85,7 +85,7 @@ export default function About() {
         <h2 className="text-sm font-semibold">{t('contactUs')}</h2>
         <p className="mt-2 text-sm leading-7 text-neutral-700">{t('supportNote')}</p>
         <div className="mt-3">
-          <ContactLines />
+          <ContactLines facebook />
         </div>
       </section>
     </article>

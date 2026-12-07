@@ -37,8 +37,8 @@ export const FAQ = [
   {
     q: { en: 'How can I contact customer support directly?', bn: 'সরাসরি যোগাযোগ করব কীভাবে?' },
     a: {
-      en: 'Message us directly on Facebook Messenger (m.me/paceandpulsebd), WhatsApp (01922427586 / 01742787757), or call us anytime.',
-      bn: 'সরাসরি ফেসবুক মেসেঞ্জারে (m.me/paceandpulsebd), হোয়াটসঅ্যাপে (01922427586 / 01742787757) মেসেজ দিন, অথবা যেকোনো সময় কল করুন।',
+      en: 'Message us on Facebook Messenger or WhatsApp, or call us anytime.',
+      bn: 'ফেসবুক মেসেঞ্জার বা হোয়াটসঅ্যাপে মেসেজ দিন, অথবা যেকোনো সময় কল করুন।',
     },
   },
 ]

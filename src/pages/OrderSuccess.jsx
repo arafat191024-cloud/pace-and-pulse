@@ -55,7 +55,7 @@ export default function OrderSuccess() {
       <p className="no-print mt-4 text-sm text-neutral-600">
         {t('supportNote')}
         <span className="mt-2 block">
-          <ContactLines />
+          <ContactLines facebook />
         </span>
       </p>
     </section>

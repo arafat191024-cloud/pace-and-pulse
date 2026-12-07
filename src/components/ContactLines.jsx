@@ -1,33 +1,40 @@
+import { MapPin, MessageCircle, Phone, Send } from 'lucide-react'
 import { useLang } from '../context/LanguageContext'
 import { CONTACT } from '../lib/contact'
 
-const linkClass = 'mt-1 block hover:text-ink'
+const row = 'flex min-w-0 items-start gap-2.5 text-sm leading-5 text-neutral-700'
+const icon = 'mt-0.5 shrink-0 text-neutral-400'
 
-export default function ContactLines() {
+export default function ContactLines({ facebook = false }) {
   const { t, lang } = useLang()
   const address = CONTACT.address[lang] || CONTACT.address.en
+  const whatsapp = CONTACT.phones[0]
 
   return (
-    <div className="text-sm text-neutral-700">
-      <p className="leading-6">{address}</p>
-      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{t('phoneCall')}</p>
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <p className={row}>
+        <MapPin size={15} strokeWidth={1.75} className={icon} aria-hidden="true" />
+        <span>{address}</span>
+      </p>
       {CONTACT.phones.map((phone) => (
-        <a key={phone.tel} href={phone.tel} className={linkClass}>
-          {phone.display}
+        <a key={phone.tel} href={phone.tel} className={`${row} hover:text-ink`}>
+          <Phone size={15} strokeWidth={1.75} className={icon} aria-hidden="true" />
+          <span className="whitespace-nowrap">{phone.display}</span>
         </a>
       ))}
-      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">WhatsApp</p>
-      {CONTACT.phones.map((phone) => (
-        <a key={phone.whatsapp} href={phone.whatsapp} target="_blank" rel="noopener noreferrer" className={linkClass}>
-          WhatsApp: {phone.display}
+      <a href={whatsapp.whatsapp} target="_blank" rel="noopener noreferrer" className={`${row} hover:text-ink`}>
+        <MessageCircle size={15} strokeWidth={1.75} className={icon} aria-hidden="true" />
+        <span className="whitespace-nowrap">WhatsApp: {whatsapp.display}</span>
+      </a>
+      <a href={CONTACT.messenger} target="_blank" rel="noopener noreferrer" className={`${row} hover:text-ink`}>
+        <Send size={15} strokeWidth={1.75} className={icon} aria-hidden="true" />
+        <span>{t('messenger')}</span>
+      </a>
+      {facebook && (
+        <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" className="pl-[26px] text-sm text-neutral-700 hover:text-ink">
+          {t('facebookPage')}
         </a>
-      ))}
-      <a href={CONTACT.messenger} target="_blank" rel="noopener noreferrer" className={`${linkClass} mt-3`}>
-        {t('messenger')}
-      </a>
-      <a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer" className={linkClass}>
-        {t('facebookPage')}
-      </a>
+      )}
     </div>
   )
 }

@@ -1,29 +1,52 @@
-import { useState } from 'react'
+import { MessageCircle, Phone, Send } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../context/LanguageContext'
 import { CONTACT } from '../lib/contact'
+
+const item = 'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-ink transition hover:bg-neutral-50'
 
 export default function HelpMenu() {
   const { t } = useLang()
   const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
   const primary = CONTACT.phones[0]
   const secondary = CONTACT.phones[1]
 
+  useEffect(() => {
+    if (!open) return undefined
+    function close(event) {
+      if (!rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
+
   return (
-    <div className="no-print fixed bottom-20 right-4 z-[35] md:bottom-6">
+    <div ref={rootRef} className="no-print fixed bottom-5 right-5 z-50 flex flex-col items-end">
       {open && (
-        <div className="mb-2 w-60 border border-line bg-white p-2 shadow-lg">
-          <a href={CONTACT.messenger} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 text-sm hover:bg-studio">
-            {t('messenger')}
+        <div className="mb-3 w-64 rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl">
+          <a href={CONTACT.messenger} target="_blank" rel="noopener noreferrer" className={item}>
+            <Send size={16} strokeWidth={1.75} className="shrink-0 text-neutral-500" aria-hidden="true" />
+            {t('messengerName')}
           </a>
-          <a href={primary.whatsapp} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 text-sm hover:bg-studio">
-            WhatsApp: {primary.display}
+          <a href={primary.whatsapp} target="_blank" rel="noopener noreferrer" className={item}>
+            <MessageCircle size={16} strokeWidth={1.75} className="shrink-0 text-neutral-500" aria-hidden="true" />
+            {t('whatsappChat')}
           </a>
-          <a href={primary.tel} className="block px-3 py-2 text-sm hover:bg-studio">
-            {t('phoneCall')}: {primary.display}
-          </a>
-          <a href={secondary.tel} className="block px-3 py-2 text-sm hover:bg-studio">
-            {t('phoneCall')}: {secondary.display}
-          </a>
+          <div className="rounded-xl px-3 py-2.5">
+            <p className="flex items-center gap-2.5 text-sm">
+              <Phone size={16} strokeWidth={1.75} className="shrink-0 text-neutral-500" aria-hidden="true" />
+              {t('callSupport')}
+            </p>
+            <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 pl-7 text-sm">
+              <a href={primary.tel} className="whitespace-nowrap underline-offset-2 hover:underline">
+                {primary.display}
+              </a>
+              <a href={secondary.tel} className="whitespace-nowrap underline-offset-2 hover:underline">
+                {secondary.display}
+              </a>
+            </p>
+          </div>
         </div>
       )}
       <button
@@ -31,11 +54,9 @@ export default function HelpMenu() {
         aria-expanded={open}
         aria-label={t('messageUs')}
         onClick={() => setOpen((current) => !current)}
-        className="grid h-12 w-12 place-items-center bg-ink text-white shadow-lg"
+        className="grid h-12 w-12 place-items-center rounded-full bg-ink text-white shadow-lg"
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true" fill="currentColor">
-          <path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.6 6.7L5 21l3.1-1.6c1.2.4 2.5.6 3.9.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-3.2 9.4-2.4-2.5 4.6-2.1 2.3 2.5 2.4-2.5-4.6 2.1-2.3 2.5Z" />
-        </svg>
+        <MessageCircle size={20} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </div>
   )

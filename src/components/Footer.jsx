@@ -35,8 +35,8 @@ export default function Footer() {
 
   return (
     <footer className="no-print border-t border-line">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
+        <div className="min-w-0">
           <BrandLogo variant="full" theme="dark" />
           <p className="mt-4 text-sm leading-6 text-neutral-600">{t('footerTagline')}</p>
           <div className="mt-4 flex gap-2">
@@ -58,7 +58,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="text-sm">
+        <div className="min-w-0 text-sm">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">{t('quickLinks')}</p>
           <div className="mt-3 flex flex-col gap-2">
             {LINKS.map(([to, key]) => (
@@ -69,7 +69,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="text-sm">
+        <div className="min-w-0 text-sm">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">{t('policies')}</p>
           <div className="mt-3 flex flex-col gap-2">
             {POLICIES.map((policy) => (
@@ -80,7 +80,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">{t('contactUs')}</p>
           <div className="mt-3">
             <ContactLines />
@@ -88,7 +88,7 @@ export default function Footer() {
         </div>
       </div>
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-4 text-[11px] uppercase tracking-[0.14em] text-neutral-500 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-4 text-[11px] uppercase tracking-[0.14em] text-neutral-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>© {new Date().getFullYear()} Pace & Pulse</p>
           <p className="font-semibold text-ink">{t('codNationwide')}</p>
         </div>
