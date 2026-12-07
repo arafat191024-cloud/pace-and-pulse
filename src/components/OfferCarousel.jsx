@@ -7,7 +7,7 @@ import { unpackText } from '../lib/localeText'
 
 export default function OfferCarousel() {
   const { banners } = useStore()
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const count = banners.length
