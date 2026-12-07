@@ -6,6 +6,7 @@ import { CONTACT, supportWhatsApp } from '../lib/contact'
 import BrandLogo from './BrandLogo'
 
 const LINKS = [
+  ['/about', 'aboutUs'],
   ['/shop/all', 'shopAll'],
   ['/shop/shoes', 'shoes'],
   ['/shop/watches', 'watches'],
@@ -37,7 +38,7 @@ export default function Footer() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <BrandLogo variant="full" theme="dark" />
-          <p className="mt-4 max-w-xs text-sm leading-6 text-neutral-600">{t('footerTagline')}</p>
+          <p className="mt-4 text-sm leading-6 text-neutral-600">{t('footerTagline')}</p>
           <div className="mt-4 flex gap-2">
             <Social href={CONTACT.facebook} label="Facebook">
               <Facebook size={16} />
