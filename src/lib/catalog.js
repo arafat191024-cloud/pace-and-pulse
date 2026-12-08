@@ -1,7 +1,7 @@
 import { fallbackProducts } from '../data/fallbackProducts'
 import { supabase } from './supabase'
 
-const SIZE_ORDER = ['40', '41', '42', '43', '44', 'Standard']
+const SIZE_ORDER = ['40', '41', '42', '43', '44', '45', 'Standard', 'Free Size']
 
 export function categoryOf(value) {
   const raw = String(value || '').toLowerCase()

@@ -1,6 +1,6 @@
 import { quoteOrder } from './commerce'
 import { formatBdt, isUuid, zoneLabel } from './format'
-import { adjustStockLines } from './inventory'
+import { adjustStockLines, ensureStock } from './inventory'
 import { formatAddress } from './locations'
 import { friendlyError, supabase } from './supabase'
 
@@ -111,7 +111,10 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     promo_code: options.promo?.code || null,
     discount_amount: totals.promoOff,
     status: 'pending',
+    activity_log: [{ at: new Date().toISOString(), action: 'stock', note: 'hold', to: 'pending' }],
   }
+
+  await ensureStock(items)
 
   const session = await supabase.auth.getSession()
   const userId = session.data.session?.user?.id
@@ -120,6 +123,10 @@ export async function placeOrder({ customer, items, promo, threshold }) {
   let inserted = await supabase.from('orders').insert(payload).select('*').single()
   if (inserted.error && payload.user_id && /user_id/i.test(inserted.error.message || '')) {
     delete payload.user_id
+    inserted = await supabase.from('orders').insert(payload).select('*').single()
+  }
+  if (inserted.error && payload.activity_log && /activity_log/i.test(inserted.error.message || '')) {
+    delete payload.activity_log
     inserted = await supabase.from('orders').insert(payload).select('*').single()
   }
   if (inserted.error) throw new Error(friendlyError(inserted.error))
@@ -145,7 +152,18 @@ export async function placeOrder({ customer, items, promo, threshold }) {
   const itemsResult = await supabase.from('order_items').insert(
     rows.map(({ product_name, color, productId, ...row }) => row),
   )
-  if (itemsResult.error) throw new Error(friendlyError(itemsResult.error))
+  if (itemsResult.error) {
+    await supabase.from('orders').delete().eq('id', order.id)
+    throw new Error(friendlyError(itemsResult.error))
+  }
+
+  try {
+    await adjustStockLines(items, -1)
+  } catch (error) {
+    await supabase.from('order_items').delete().eq('order_id', order.id)
+    await supabase.from('orders').delete().eq('id', order.id)
+    throw error
+  }
 
   return {
     ...order,
@@ -245,11 +263,21 @@ function itemRow(orderId, line) {
   }
 }
 
+function stockIsHeld(order) {
+  const events = readLog(order.activity_log).filter((entry) => entry.action === 'stock')
+  if (events.length) return events[events.length - 1].note === 'hold'
+  return orderIsReserved(order.status)
+}
+
+function releasesStock(status) {
+  return status === 'cancelled' || status === 'returned'
+}
+
 async function shiftReservation(order, nextStatus) {
-  const was = orderIsReserved(order.status)
-  const now = orderIsReserved(nextStatus)
-  if (was === now) return 0
-  const delta = now ? -1 : 1
+  const held = stockIsHeld(order)
+  const shouldHold = !releasesStock(nextStatus)
+  if (held === shouldHold) return 0
+  const delta = shouldHold ? -1 : 1
   await adjustStockLines(order.items || [], delta)
   return delta
 }
@@ -267,6 +295,8 @@ export async function saveOrderReview(order, patch) {
     courier: patch.courier_name ?? order.courier_name ?? '',
     note: patch.admin_note ?? order.admin_note ?? '',
   }
+  const log = [...readLog(order.activity_log), entry]
+  if (delta) log.push({ at: entry.at, action: 'stock', note: delta < 0 ? 'hold' : 'release', from: order.status || 'pending', to: status })
   const result = await supabase
     .from('orders')
     .update({
@@ -274,7 +304,7 @@ export async function saveOrderReview(order, patch) {
       courier_name: (patch.courier_name ?? order.courier_name) || null,
       tags: tags.join(', '),
       admin_note: patch.admin_note ?? order.admin_note ?? '',
-      activity_log: [...readLog(order.activity_log), entry],
+      activity_log: log,
     })
     .eq('id', order.id)
     .select('*')
@@ -321,9 +351,10 @@ export async function replaceOrderItems(order, drafts) {
     }))
     .filter((line) => line.product_name && line.quantity > 0)
 
-  if (orderIsReserved(order.status)) {
+  if (stockIsHeld(order)) {
     await adjustStockLines(order.items || [], 1)
     try {
+      await ensureStock(lines)
       await adjustStockLines(lines, -1)
     } catch (error) {
       await adjustStockLines(order.items || [], -1).catch(() => {})
@@ -444,6 +475,19 @@ export async function searchOrders(query) {
   })
   if (remoteError && !orders.length) return { orders: [], error: friendlyError(remoteError) }
   return { orders, error: '' }
+}
+
+export async function deleteOrder(order) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const held = stockIsHeld(order)
+  if (held) await adjustStockLines(order.items || [], 1)
+  const items = await supabase.from('order_items').delete().eq('order_id', order.id)
+  if (items.error) {
+    if (held) await adjustStockLines(order.items || [], -1).catch(() => {})
+    throw new Error(friendlyError(items.error))
+  }
+  const removed = await supabase.from('orders').delete().eq('id', order.id)
+  if (removed.error) throw new Error(friendlyError(removed.error))
 }
 
 export async function updateOrderStatus(order, status) {

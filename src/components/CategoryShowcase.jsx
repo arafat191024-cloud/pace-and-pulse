@@ -3,8 +3,8 @@ import { useLang } from '../context/LanguageContext'
 
 const CARDS = [
   {
-    title: 'sneakers',
-    href: '/shop/shoes?style=sneakers',
+    title: 'sneakersAndShoes',
+    href: '/shop/shoes',
     image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=80',
   },
   {

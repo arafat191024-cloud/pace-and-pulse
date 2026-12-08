@@ -69,15 +69,52 @@ async function findVariant(line) {
   )
 }
 
+export async function ensureStock(lines) {
+  requireClient()
+  for (const line of lines || []) {
+    const variant = await findVariant(line)
+    const need = Number(line.quantity || 1)
+    const have = variant ? Number(variant.stock_quantity || 0) : 0
+    const label = `${line.name || line.product_name || 'Item'} / ${line.size || 'size'}`.replace(/\s+\/\s+$/, '')
+    if (!variant || have < need) {
+      throw new Error(`${label} has ${have} in stock. Reduce the quantity before ordering.`)
+    }
+  }
+}
+
 export async function adjustStockLines(lines, delta) {
   requireClient()
   if (!delta || !lines?.length) return
-  for (const line of lines) {
-    const variant = await findVariant(line)
-    if (!variant) continue
-    const next = Math.max(0, Number(variant.stock_quantity || 0) + delta * Number(line.quantity || 1))
-    const result = await supabase.from('product_variants').update({ stock_quantity: next }).eq('id', variant.id)
-    if (result.error) throw new Error(friendlyError(result.error))
+  const applied = []
+  try {
+    for (const line of lines) {
+      const variant = await findVariant(line)
+      if (!variant) continue
+      const previous = Number(variant.stock_quantity || 0)
+      const next = Math.max(0, previous + delta * Number(line.quantity || 1))
+      const result = await supabase.from('product_variants').update({ stock_quantity: next }).eq('id', variant.id)
+      if (result.error) throw new Error(friendlyError(result.error))
+      applied.push({ id: variant.id, previous })
+    }
+  } catch (error) {
+    for (const change of applied) {
+      await supabase.from('product_variants').update({ stock_quantity: change.previous }).eq('id', change.id)
+    }
+    throw error
+  }
+}
+
+export async function deleteProduct(id) {
+  requireClient()
+  const variants = await supabase.from('product_variants').delete().eq('product_id', id)
+  if (variants.error) throw new Error(friendlyError(variants.error))
+  const product = await supabase.from('products').delete().eq('id', id)
+  if (product.error) {
+    const message = product.error.message || ''
+    if (product.error.code === '23503' || /foreign key|violates/i.test(message)) {
+      throw new Error('This product is still linked to another record, so it could not be deleted.')
+    }
+    throw new Error(friendlyError(product.error))
   }
 }
 

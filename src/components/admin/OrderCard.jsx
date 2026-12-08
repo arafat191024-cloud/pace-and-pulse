@@ -27,6 +27,7 @@ export default function OrderCard({
   onPriority,
   onEdit,
   onCancel,
+  onDelete,
   onHistory,
   onCourier,
 }) {
@@ -136,6 +137,9 @@ export default function OrderCard({
             🚫 Cancel
           </button>
         )}
+        <button type="button" onClick={onDelete} className="border border-rose-200 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-rose-800">
+          Delete
+        </button>
         <button type="button" onClick={onHistory} className="border border-line px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em]">
           🕒 History
         </button>

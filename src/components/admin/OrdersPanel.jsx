@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom'
 import Invoice from '../Invoice'
 import { loadInventory } from '../../lib/inventory'
 import { ORDER_TABS, statusBucket } from '../../lib/orderDesk'
-import { courierText, loadOrders, replaceOrderItems, saveOrderReview, setOrderPriority } from '../../lib/orders'
+import { useCatalog } from '../../context/CatalogContext'
+import { courierText, deleteOrder, loadOrders, replaceOrderItems, saveOrderReview, setOrderPriority } from '../../lib/orders'
 import OrderCard from './OrderCard'
 import { ApproveModal, HistoryModal, LineItemModal, NoteModal } from './OrderModals'
 
 export default function OrdersPanel() {
+  const { refresh: refreshStorefront } = useCatalog()
   const [orders, setOrders] = useState([])
   const [catalog, setCatalog] = useState([])
   const [loading, setLoading] = useState(true)
@@ -26,6 +28,7 @@ export default function OrdersPanel() {
     const [rows, products] = await Promise.all([loadOrders(), loadInventory().catch(() => [])])
     setOrders(rows)
     setCatalog(products)
+    await refreshStorefront()
   }
 
   useEffect(() => {
@@ -207,8 +210,12 @@ export default function OrdersPanel() {
             onEdit={() => setModal({ type: 'items', order })}
             onPriority={() => run(() => setOrderPriority(order, !order.is_priority))}
             onCancel={() => {
-              if (!window.confirm(`Cancel ${order.order_number}? Stock reserved for this order will be restored.`)) return
+              if (!window.confirm(`Cancel ${order.order_number}? Stock held for this order will be restored.`)) return
               run(() => saveOrderReview(order, { status: 'cancelled', action: 'cancel' }))
+            }}
+            onDelete={() => {
+              if (!window.confirm(`Delete ${order.order_number}? Stock held for this order will be restored.`)) return
+              run(() => deleteOrder(order))
             }}
             onCourier={(courier_name) => run(() => saveOrderReview(order, { status: order.status, courier_name, tags: order.tags, admin_note: order.admin_note, action: 'courier' }))}
           />

@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { useCatalog } from '../../context/CatalogContext'
 import BulkImport from './BulkImport'
 import { formatBdt, slugify } from '../../lib/format'
-import { hexColor, loadInventory, saveProduct, setProductImages, setVariantStock, uploadImageFiles } from '../../lib/inventory'
+import { deleteProduct, hexColor, loadInventory, saveProduct, setProductImages, setVariantStock, uploadImageFiles } from '../../lib/inventory'
 import ImageDropzone from './ImageDropzone'
 import { loadStoreSettings, saveStoreSettings } from '../../lib/offers'
 
 const SIZE_OPTIONS = {
-  shoes: ['40', '41', '42', '43', '44'],
-  combos: ['40', '41', '42', '43', '44'],
-  watches: ['Standard'],
+  shoes: ['40', '41', '42', '43', '44', '45'],
+  combos: ['40', '41', '42', '43', '44', '45', 'Standard', 'Free Size'],
+  watches: ['Standard', 'Free Size'],
 }
 
 const emptyForm = () => ({
@@ -53,12 +53,16 @@ function VariantStock({ variant, low, onSaved }) {
   return (
     <div className="mt-2">
       <div className="flex flex-wrap items-center gap-1 text-xs">
-        <span className={`min-w-0 flex-1 ${low ? 'font-semibold text-red-700' : 'text-neutral-600'}`}>
+        <span className="min-w-0 flex-1 text-neutral-600">
           {variant.size} / {variant.color}
-          {Number(variant.stock_quantity) === 0 ? ' · Out of stock' : low ? ' · Low' : ''}
+          {Number(variant.stock_quantity) === 0 ? (
+            <span className="ml-1 bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-800">Out of stock</span>
+          ) : low ? (
+            <span className="ml-1 bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-950">Low stock</span>
+          ) : null}
         </span>
-        <button type="button" disabled={pending} className="border border-line px-2 py-1" onClick={() => save(Number(value) - 1)} aria-label="Decrease stock">
-          −
+        <button type="button" disabled={pending || Number(value) <= 0} className="border border-line px-2 py-1" onClick={() => save(Number(value) - 1)} aria-label="Decrease stock by 1">
+          -1
         </button>
         <input
           type="number"
@@ -68,8 +72,8 @@ function VariantStock({ variant, low, onSaved }) {
           className="w-14 border border-line px-1 py-1 text-center"
           aria-label={`${variant.size} ${variant.color} stock`}
         />
-        <button type="button" disabled={pending} className="border border-line px-2 py-1" onClick={() => save(Number(value) + 1)} aria-label="Increase stock">
-          +
+        <button type="button" disabled={pending} className="border border-line px-2 py-1" onClick={() => save(Number(value) + 1)} aria-label="Increase stock by 1">
+          +1
         </button>
         <button type="button" disabled={pending || !variant.id} className="px-1 uppercase tracking-wider underline" onClick={() => save(value)}>
           Save
@@ -117,7 +121,8 @@ export default function ProductsPanel() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [settingsRow, setSettingsRow] = useState(null)
-  const [threshold, setThreshold] = useState('5')
+  const [threshold, setThreshold] = useState('3')
+  const [confirmDelete, setConfirmDelete] = useState(null)
   const [lowOnly, setLowOnly] = useState(false)
   const [thresholdMessage, setThresholdMessage] = useState('')
 
@@ -170,7 +175,12 @@ export default function ProductsPanel() {
       category,
       variants: current.variants.map((variant) => ({
         ...variant,
-        size: category === 'watches' ? 'Standard' : variant.size === 'Standard' ? '40' : variant.size,
+        size:
+          category === 'watches'
+            ? variant.size === 'Free Size' ? 'Free Size' : 'Standard'
+            : variant.size === 'Standard' || variant.size === 'Free Size'
+              ? '40'
+              : variant.size,
       })),
     }))
   }
@@ -245,7 +255,27 @@ export default function ProductsPanel() {
   }
 
   const sizes = SIZE_OPTIONS[form.category] || SIZE_OPTIONS.shoes
-  const limit = Number.isFinite(Number(threshold)) ? Number(threshold) : 5
+  const limit = Number.isFinite(Number(threshold)) ? Number(threshold) : 3
+  const formStock = form.variants.reduce((sum, variant) => sum + (Number(variant.stock_quantity) || 0), 0)
+
+  async function removeProduct(product) {
+    setError('')
+    setMessage('')
+    setPending(true)
+    setInventory((current) => current.filter((item) => item.id !== product.id))
+    if (form.id === product.id) setForm(emptyForm())
+    try {
+      await deleteProduct(product.id)
+      setMessage(`Removed ${product.name}.`)
+      setConfirmDelete(null)
+      await refresh()
+    } catch (err) {
+      setError(err.message || 'Could not delete the product.')
+      await reloadInventory()
+    } finally {
+      setPending(false)
+    }
+  }
   const lowLines = inventory.flatMap((product) =>
     product.variants
       .filter((variant) => Number(variant.stock_quantity) <= limit)
@@ -417,7 +447,10 @@ export default function ProductsPanel() {
           </div>
 
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Size and stock</p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Size and stock</p>
+              <p className="text-xs text-neutral-600">Total stock {formStock}</p>
+            </div>
             <div className="mt-3 hidden grid-cols-[1fr_1fr_90px] gap-2 text-[11px] uppercase tracking-[0.12em] text-neutral-500 sm:grid">
               <span>Size</span>
               <span>Color</span>
@@ -514,7 +547,7 @@ export default function ProductsPanel() {
             {visibleInventory.map((product) => {
               const stock = product.variants.reduce((sum, variant) => sum + Number(variant.stock_quantity || 0), 0)
               return (
-                <li key={product.id} className="border border-line p-3">
+                <li key={product.id} className={`border p-3 ${stock === 0 ? 'border-rose-200 bg-rose-50/40' : product.variants.some((variant) => Number(variant.stock_quantity) <= limit) ? 'border-amber-200' : 'border-line'}`}>
                   <div className="flex gap-3">
                     <span className="h-14 w-12 shrink-0 bg-studio">
                       {product.images[0] && <img src={product.images[0]} alt="" className="h-full w-full object-cover" />}
@@ -523,11 +556,29 @@ export default function ProductsPanel() {
                       <span className="block text-sm font-medium">{product.name}</span>
                       <span className="block text-xs text-neutral-500">
                         {product.category} · {formatBdt(product.compareAt || product.price)}
-                        {product.compareAt ? ` / ${formatBdt(product.price)}` : ''} · {stock} in stock
+                        {product.compareAt ? ` / ${formatBdt(product.price)}` : ''} · {stock === 0 ? 'Out of stock' : `${stock} in stock`}
                       </span>
-                      <button type="button" className="mt-1 text-[11px] uppercase tracking-[0.14em] underline" onClick={() => beginEdit(product)}>
-                        Edit
-                      </button>
+                      <span className="mt-1 flex gap-3">
+                        <button type="button" className="text-[11px] uppercase tracking-[0.14em] underline" onClick={() => beginEdit(product)}>
+                          Edit
+                        </button>
+                        <button type="button" className="text-[11px] uppercase tracking-[0.14em] text-red-700 underline" onClick={() => setConfirmDelete(product.id)}>
+                          Delete
+                        </button>
+                      </span>
+                      {confirmDelete === product.id && (
+                        <span className="mt-2 block border border-line bg-white p-2 text-xs">
+                          Remove {product.name}? This cannot be undone.
+                          <span className="mt-2 flex gap-2">
+                            <button type="button" disabled={pending} className="bg-red-700 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white disabled:opacity-40" onClick={() => removeProduct(product)}>
+                              Delete
+                            </button>
+                            <button type="button" className="border border-line px-2 py-1 text-[11px] uppercase tracking-[0.12em]" onClick={() => setConfirmDelete(null)}>
+                              Cancel
+                            </button>
+                          </span>
+                        </span>
+                      )}
                     </span>
                   </div>
                   {product.variants.map((variant) => (
