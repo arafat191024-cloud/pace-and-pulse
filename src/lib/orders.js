@@ -89,6 +89,61 @@ export function whatsAppLink(order) {
   return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`
 }
 
+function checkoutError(error) {
+  const message = String(error?.message || error || '')
+  const code = String(error?.code || error?.status || error?.statusCode || '')
+  const stock = message.match(/has \d+ in stock\. Reduce the quantity before ordering\./i)
+  if (stock) return stock[0]
+  if (
+    code === '42501' ||
+    code === '401' ||
+    code === '403' ||
+    /permission denied|row-level security|jwt|not authorized|unauthorized/i.test(message)
+  ) {
+    return 'This cash-on-delivery order could not be saved. Please try again. If it still fails, message us on WhatsApp or Messenger.'
+  }
+  if (/schema cache|Could not find the function/i.test(message)) {
+    return 'Checkout is not ready on the server yet. Please try again in a moment, or message us on WhatsApp.'
+  }
+  return message || 'The order could not be saved.'
+}
+
+function orderLines(items) {
+  return items.map((item) => ({
+    product_id: isUuid(item.productId) ? item.productId : null,
+    product_name: item.name,
+    product_title: `${item.name} / ${item.color} / ${item.size}`,
+    quantity: item.quantity,
+    unit_price: item.unitPrice,
+    size: String(item.size || ''),
+    color_name: item.color || '',
+    variant_info: JSON.stringify({
+      product_id: isUuid(item.productId) ? item.productId : null,
+      color: item.color || '',
+      size: String(item.size || ''),
+    }),
+  }))
+}
+
+function placedOrder(order, orderNumber, customer, totals, options, rows) {
+  return {
+    ...order,
+    order_number: order.order_number || orderNumber,
+    customer_name: order.customer_name || customer.name,
+    phone: order.phone || customer.phone,
+    address: order.address || customer.address,
+    district: order.district || customer.district,
+    upazila: order.upazila || customer.upazila,
+    delivery_zone: order.delivery_zone || customer.zone,
+    delivery_fee: order.delivery_charge ?? order.delivery_fee ?? totals.fee,
+    subtotal: totals.subtotal,
+    promo_code: order.promo_code || options.promo?.code || null,
+    promo_discount: order.discount_amount ?? totals.promoOff,
+    total: order.total_amount ?? order.total ?? totals.total,
+    items: rows,
+  }
+}
+
 export async function placeOrder({ customer, items, promo, threshold }) {
   const options = { promo, threshold }
   if (!supabase) {
@@ -119,6 +174,14 @@ export async function placeOrder({ customer, items, promo, threshold }) {
   const session = await supabase.auth.getSession()
   const userId = session.data.session?.user?.id
   if (userId) payload.user_id = userId
+  const lines = orderLines(items)
+
+  const rpc = await supabase.rpc('place_cod_order', { p_order: payload, p_items: lines })
+  const rpcMissing = rpc.error && /PGRST202|schema cache|Could not find the function/i.test(rpc.error.message || '')
+  if (!rpc.error && rpc.data) {
+    return placedOrder(rpc.data, orderNumber, customer, totals, options, lines)
+  }
+  if (rpc.error && !rpcMissing) throw new Error(checkoutError(rpc.error))
 
   let inserted = await supabase.from('orders').insert(payload).select('*').single()
   if (inserted.error && payload.user_id && /user_id/i.test(inserted.error.message || '')) {
@@ -129,32 +192,17 @@ export async function placeOrder({ customer, items, promo, threshold }) {
     delete payload.activity_log
     inserted = await supabase.from('orders').insert(payload).select('*').single()
   }
-  if (inserted.error) throw new Error(friendlyError(inserted.error))
+  if (inserted.error) throw new Error(checkoutError(inserted.error))
 
   const order = inserted.data
-  const rows = items.map((item) => ({
-    order_id: order.id,
-    product_title: `${item.name} / ${item.color} / ${item.size}`,
-    quantity: item.quantity,
-    unit_price: item.unitPrice,
-    size: String(item.size || ''),
-    color_name: item.color || '',
-    variant_info: JSON.stringify({
-      product_id: isUuid(item.productId) ? item.productId : null,
-      color: item.color || '',
-      size: String(item.size || ''),
-    }),
-    product_name: item.name,
-    color: item.color,
-    productId: item.productId,
-  }))
+  const rows = lines.map((line) => ({ ...line, order_id: order.id }))
 
   const itemsResult = await supabase.from('order_items').insert(
-    rows.map(({ product_name, color, productId, ...row }) => row),
+    rows.map(({ product_name, product_id, ...row }) => row),
   )
   if (itemsResult.error) {
     await supabase.from('orders').delete().eq('id', order.id)
-    throw new Error(friendlyError(itemsResult.error))
+    throw new Error(checkoutError(itemsResult.error))
   }
 
   try {
@@ -162,25 +210,10 @@ export async function placeOrder({ customer, items, promo, threshold }) {
   } catch (error) {
     await supabase.from('order_items').delete().eq('order_id', order.id)
     await supabase.from('orders').delete().eq('id', order.id)
-    throw error
+    throw new Error(checkoutError(error))
   }
 
-  return {
-    ...order,
-    order_number: order.order_number || orderNumber,
-    customer_name: order.customer_name || customer.name,
-    phone: order.phone || customer.phone,
-    address: order.address || customer.address,
-    district: order.district || customer.district,
-    upazila: order.upazila || customer.upazila,
-    delivery_zone: order.delivery_zone || customer.zone,
-    delivery_fee: order.delivery_charge ?? order.delivery_fee ?? totals.fee,
-    subtotal: totals.subtotal,
-    promo_code: order.promo_code || options.promo?.code || null,
-    promo_discount: order.discount_amount ?? totals.promoOff,
-    total: order.total_amount ?? order.total ?? totals.total,
-    items: rows,
-  }
+  return placedOrder(order, orderNumber, customer, totals, options, rows)
 }
 
 function readVariantInfo(value) {

@@ -206,7 +206,11 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
       </dl>
 
       {errors.form && <p className="mt-3 text-sm text-red-600">{errors.form}</p>}
-      {message && <p className="mt-3 text-sm text-red-600">{message}</p>}
+      {message && (
+        <p role="alert" className="mt-3 border border-red-200 bg-red-50 px-3 py-2 text-sm leading-6 text-red-700">
+          {message}
+        </p>
+      )}
 
       <button
         type="submit"
