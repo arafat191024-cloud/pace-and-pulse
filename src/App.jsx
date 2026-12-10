@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import PixelTracker from './components/PixelTracker'
 import { AuthProvider } from './context/AuthContext'
 import { CartProvider } from './context/CartContext'
 import { CatalogProvider } from './context/CatalogContext'
@@ -25,6 +26,7 @@ export default function App() {
   return (
     <LanguageProvider>
       <BrowserRouter>
+        <PixelTracker />
         <StoreProvider>
           <CatalogProvider>
             <AuthProvider>

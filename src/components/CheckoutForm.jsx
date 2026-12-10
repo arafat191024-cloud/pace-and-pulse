@@ -8,6 +8,7 @@ import { BD_DISTRICTS } from '../data/bdLocations'
 import { fieldClass, formatBdt, labelClass } from '../lib/format'
 import { areasForDistrict, zoneForDistrict } from '../lib/locations'
 import { orderTotals, placeOrder, rememberOrder } from '../lib/orders'
+import { contentsFor, trackEvent } from '../lib/metaPixel'
 import PromoField from './PromoField'
 import SearchSelect from './SearchSelect'
 import ThresholdBar from './ThresholdBar'
@@ -22,6 +23,7 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
   const { user, profile, saveProfile } = useAuth()
   const [form, setForm] = useState(EMPTY)
   const filled = useRef(false)
+  const checkoutTracked = useRef(false)
 
   useEffect(() => {
     if (!profile || filled.current) return
@@ -41,6 +43,12 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
   const zone = form.district ? zoneForDistrict(form.district) : 'outside_dhaka'
   const totals = orderTotals(items, zone, { threshold: settings, promo })
   const areaOptions = areasForDistrict(form.district)
+
+  function trackCheckoutStart() {
+    if (checkoutTracked.current || !items.length) return
+    checkoutTracked.current = true
+    trackEvent('InitiateCheckout', { ...contentsFor(items), value: totals.subtotal })
+  }
 
   function update(key, value) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -89,6 +97,14 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
         threshold: settings,
       })
       rememberOrder(order)
+      trackEvent(
+        'Purchase',
+        { ...contentsFor(items), value: Number(order.total) || totals.total },
+        {
+          eventId: order.order_number,
+          user: { phone: form.phone.trim(), name: form.name.trim(), district: form.district },
+        },
+      )
       clearPromo()
       onSuccess?.(order)
       navigate('/order-success', { state: { order } })
@@ -100,7 +116,7 @@ export default function CheckoutForm({ items, onSuccess, id = 'cod-checkout', hi
   }
 
   return (
-    <form id={id} onSubmit={submit} className="scroll-mt-24 border border-line bg-white p-5 md:p-6">
+    <form id={id} onSubmit={submit} onFocusCapture={trackCheckoutStart} className="scroll-mt-24 border border-line bg-white p-5 md:p-6">
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">{t('cod')}</p>
       <h2 className="mt-1 text-xl font-semibold tracking-tight">{t('checkoutTitle')}</h2>
       <p className="mt-2 text-sm text-neutral-600">{t('checkoutNote')}</p>

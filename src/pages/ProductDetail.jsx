@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import CheckoutForm from '../components/CheckoutForm'
+import { contentsFor, trackEvent } from '../lib/metaPixel'
 import ProductReviews from '../components/ProductReviews'
 import ProductCard from '../components/ProductCard'
 import SizeGuideModal from '../components/SizeGuideModal'
@@ -51,6 +52,17 @@ export default function ProductDetail() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!product) return
+    trackEvent('ViewContent', {
+      content_ids: [String(product.id)],
+      content_name: product.name,
+      content_category: product.category,
+      content_type: 'product',
+      value: Number(product.price) || 0,
+    })
+  }, [product?.id])
 
   useEffect(() => {
     if (!product) return
@@ -105,6 +117,7 @@ export default function ProductDetail() {
   function addToBag() {
     if (stock <= 0) return
     addItem({ ...line, slug: product.slug, maxStock: stock })
+    trackEvent('AddToCart', { ...contentsFor([line]), content_name: product.name, value: line.unitPrice * line.quantity })
     openCart()
   }
 
