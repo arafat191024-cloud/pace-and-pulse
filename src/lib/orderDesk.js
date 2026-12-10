@@ -3,6 +3,7 @@ export const ORDER_TABS = [
   ['pending', 'Pending'],
   ['on_hold', 'On Hold'],
   ['approved', 'Approved'],
+  ['awaiting_stock', 'Awaiting Stock'],
   ['processing', 'Processing'],
   ['shipped', 'Shipped'],
   ['delivered', 'Delivered'],

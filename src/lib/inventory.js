@@ -91,7 +91,10 @@ export async function adjustStockLines(lines, delta) {
       const variant = await findVariant(line)
       if (!variant) continue
       const previous = Number(variant.stock_quantity || 0)
-      const next = Math.max(0, previous + delta * Number(line.quantity || 1))
+      const next = previous + delta * Number(line.quantity || 1)
+      if (next < 0) {
+        throw new Error(`${line.name || line.product_name || 'Item'} / ${line.size || 'size'} would drop below zero.`)
+      }
       const result = await supabase.from('product_variants').update({ stock_quantity: next }).eq('id', variant.id)
       if (result.error) throw new Error(friendlyError(result.error))
       applied.push({ id: variant.id, previous })

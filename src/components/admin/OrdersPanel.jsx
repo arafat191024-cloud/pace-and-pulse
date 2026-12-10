@@ -4,7 +4,7 @@ import Invoice from '../Invoice'
 import { loadInventory } from '../../lib/inventory'
 import { ORDER_TABS, statusBucket } from '../../lib/orderDesk'
 import { useCatalog } from '../../context/CatalogContext'
-import { courierText, deleteOrder, loadOrders, replaceOrderItems, saveOrderReview, setOrderPriority } from '../../lib/orders'
+import { clearTestOrders, courierText, deleteOrder, loadOrders, replaceOrderItems, saveOrderReview, setOrderPriority } from '../../lib/orders'
 import OrderCard from './OrderCard'
 import { ApproveModal, HistoryModal, LineItemModal, NoteModal } from './OrderModals'
 
@@ -23,6 +23,7 @@ export default function OrdersPanel() {
   const [modal, setModal] = useState(null)
   const [printOrders, setPrintOrders] = useState([])
   const [bulkStatus, setBulkStatus] = useState('approved')
+  const [confirmClear, setConfirmClear] = useState(false)
 
   async function refresh() {
     const [rows, products] = await Promise.all([loadOrders(), loadInventory().catch(() => [])])
@@ -163,6 +164,36 @@ export default function OrdersPanel() {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!confirmClear ? (
+            <button
+              type="button"
+              disabled={!orders.length || pending}
+              onClick={() => setConfirmClear(true)}
+              className="border border-rose-200 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-rose-800 disabled:opacity-40"
+            >
+              Clear test orders
+            </button>
+          ) : (
+            <span className="flex flex-wrap items-center gap-2 border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+              Delete {orders.length} order{orders.length === 1 ? '' : 's'} and restore held stock?
+              <button
+                type="button"
+                disabled={pending}
+                className="bg-rose-800 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white disabled:opacity-40"
+                onClick={() =>
+                  run(async () => {
+                    await clearTestOrders(orders)
+                    setConfirmClear(false)
+                  })
+                }
+              >
+                Clear
+              </button>
+              <button type="button" className="underline" onClick={() => setConfirmClear(false)}>
+                Cancel
+              </button>
+            </span>
+          )}
           <button type="button" disabled={!selected.length} onClick={() => setPrintOrders(selected)} className="border border-ink px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] disabled:opacity-40">
             Bulk print memo
           </button>

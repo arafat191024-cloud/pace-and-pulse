@@ -239,6 +239,21 @@ $$;
 revoke all on function public.order_accepts_items(uuid) from public;
 grant execute on function public.order_accepts_items(uuid) to anon, authenticated;
 
+create table if not exists public.product_reviews (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  author_name text,
+  rating integer not null check (rating between 1 and 5),
+  body text not null,
+  created_at timestamptz not null default now(),
+  unique (product_id, user_id)
+);
+
+alter table public.product_reviews enable row level security;
+grant select on public.product_reviews to anon, authenticated;
+grant insert, update, delete on public.product_reviews to authenticated;
+
 do $$
 declare
   r record;
@@ -255,7 +270,8 @@ begin
         'store_settings',
         'orders',
         'order_items',
-        'customer_profiles'
+        'customer_profiles',
+        'product_reviews'
       )
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
@@ -344,3 +360,18 @@ create policy "own profile" on public.customer_profiles
   for all
   using (id = auth.uid())
   with check (id = auth.uid());
+
+create policy "public read reviews" on public.product_reviews for select using (true);
+create policy "customers insert own reviews" on public.product_reviews
+  for insert
+  to authenticated
+  with check (user_id = auth.uid());
+create policy "customers update own reviews" on public.product_reviews
+  for update
+  to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+create policy "customers delete own reviews" on public.product_reviews
+  for delete
+  to authenticated
+  using (user_id = auth.uid() or public.is_store_admin());

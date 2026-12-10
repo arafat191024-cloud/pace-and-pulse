@@ -1,7 +1,8 @@
 import { Minus, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import CheckoutForm from '../components/CheckoutForm'
+import ProductReviews from '../components/ProductReviews'
 import ProductCard from '../components/ProductCard'
 import SizeGuideModal from '../components/SizeGuideModal'
 import { useCart } from '../context/CartContext'
@@ -32,6 +33,8 @@ export default function ProductDetail() {
   const [guideOpen, setGuideOpen] = useState(false)
   const [photo, setPhoto] = useState(0)
   const [promos, setPromos] = useState([])
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const checkoutRef = useRef(null)
 
   usePageTitle(product?.name || 'Product')
 
@@ -53,6 +56,7 @@ export default function ProductDetail() {
     if (!product) return
     setColor(product.colors[0]?.name || product.variants[0]?.color || '')
     setPhoto(0)
+    setCheckoutOpen(false)
   }, [product?.id])
 
   useEffect(() => {
@@ -102,6 +106,14 @@ export default function ProductDetail() {
     if (stock <= 0) return
     addItem({ ...line, slug: product.slug, maxStock: stock })
     openCart()
+  }
+
+  function openCheckout() {
+    if (stock <= 0) return
+    setCheckoutOpen(true)
+    window.setTimeout(() => {
+      checkoutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 40)
   }
 
   return (
@@ -220,14 +232,14 @@ export default function ProductDetail() {
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <a
-              href="#cod-checkout"
-              className={`bg-ink px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-white ${
-                stock <= 0 ? 'pointer-events-none opacity-40' : ''
-              }`}
+            <button
+              type="button"
+              disabled={stock <= 0}
+              onClick={openCheckout}
+              className="bg-ink px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-white disabled:opacity-40"
             >
               {t('orderCta')}
-            </a>
+            </button>
             <button
               type="button"
               disabled={stock <= 0}
@@ -268,9 +280,12 @@ export default function ProductDetail() {
         </aside>
       </div>
 
-      <div id="cod-checkout" className="mt-10 max-w-xl">
-        <CheckoutForm items={stock > 0 ? [line] : []} />
-      </div>
+      {checkoutOpen && (
+        <div id="cod-checkout" ref={checkoutRef} className="mt-10 max-w-xl scroll-mt-24">
+          <CheckoutForm items={stock > 0 ? [line] : []} />
+        </div>
+      )}
+      <ProductReviews product={product} />
       <SizeGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   )
