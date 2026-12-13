@@ -27,6 +27,12 @@ create table if not exists public.shop_expenses (
 
 create index if not exists shop_expenses_spent_on_idx on public.shop_expenses (spent_on);
 
+-- Newer Supabase projects do not auto-grant table access to API roles.
+-- Logged-in users get table privileges; the admin-only RLS policies below
+-- still decide which rows anyone can actually touch. anon gets nothing.
+grant select, insert, update, delete on public.product_costs to authenticated;
+grant select, insert, update, delete on public.shop_expenses to authenticated;
+
 alter table public.product_costs enable row level security;
 alter table public.shop_expenses enable row level security;
 
