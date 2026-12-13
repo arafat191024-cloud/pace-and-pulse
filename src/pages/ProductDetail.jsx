@@ -4,7 +4,9 @@ import { Link, useParams } from 'react-router-dom'
 import CheckoutForm from '../components/CheckoutForm'
 import { contentsFor, trackEvent } from '../lib/metaPixel'
 import ProductReviews from '../components/ProductReviews'
-import ProductCard from '../components/ProductCard'
+import ProductGrid from '../components/ProductGrid'
+import ProductGallery from '../components/product/ProductGallery'
+import { BannerStrip, BuyBar, CompactRelated, InfoTabs, OffersBox, TrustBadges } from '../components/product/ProductExtras'
 import SizeGuideModal from '../components/SizeGuideModal'
 import { useCart } from '../context/CartContext'
 import { useCatalog } from '../context/CatalogContext'
@@ -15,16 +17,10 @@ import { loadActivePromos } from '../lib/commerce'
 import { discountPercent, formatBdt } from '../lib/format'
 import { usePageTitle } from '../lib/usePageTitle'
 
-function promoValue(promo) {
-  const value = Number(promo.discount_value || 0)
-  if (String(promo.discount_type || '').includes('percent')) return `${value}%`
-  return formatBdt(value)
-}
-
 export default function ProductDetail() {
   const { slug } = useParams()
   const { products, loading } = useCatalog()
-  const { settings } = useStore()
+  const { settings, banners } = useStore()
   const { addItem, openCart } = useCart()
   const { t } = useLang()
   const product = products.find((item) => item.slug === slug) || null
@@ -32,10 +28,11 @@ export default function ProductDetail() {
   const [size, setSize] = useState('')
   const [qty, setQty] = useState(1)
   const [guideOpen, setGuideOpen] = useState(false)
-  const [photo, setPhoto] = useState(0)
   const [promos, setPromos] = useState([])
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const checkoutRef = useRef(null)
+  const buyRef = useRef(null)
+  const [showBar, setShowBar] = useState(false)
 
   usePageTitle(product?.name || 'Product')
 
@@ -67,7 +64,6 @@ export default function ProductDetail() {
   useEffect(() => {
     if (!product) return
     setColor(product.colors[0]?.name || product.variants[0]?.color || '')
-    setPhoto(0)
     setCheckoutOpen(false)
   }, [product?.id])
 
@@ -79,10 +75,34 @@ export default function ProductDetail() {
     setQty(1)
   }, [product?.id, color])
 
+  useEffect(() => {
+    const el = buyRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver(([entry]) => {
+      setShowBar(!entry.isIntersecting && entry.boundingClientRect.top < 0)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [product?.id, loading])
+
+  const barVisible = showBar && !checkoutOpen
+  useEffect(() => {
+    if (barVisible) document.body.dataset.buybar = '1'
+    else delete document.body.dataset.buybar
+    return () => {
+      delete document.body.dataset.buybar
+    }
+  }, [barVisible])
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8">
-        <div className="h-[380px] max-w-md animate-pulse bg-studio" />
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 md:grid-cols-2">
+        <div className="aspect-square animate-pulse bg-studio" />
+        <div className="space-y-3">
+          <div className="h-6 w-3/4 animate-pulse bg-studio" />
+          <div className="h-5 w-1/3 animate-pulse bg-studio" />
+          <div className="h-24 animate-pulse bg-studio" />
+        </div>
       </div>
     )
   }
@@ -103,7 +123,10 @@ export default function ProductDetail() {
   const stock = stockFor(product, size, color)
   const percent = discountPercent(product)
   const swatchLabel = product.category === 'watches' ? t('strap') : t('color')
-  const related = products.filter((item) => item.category === product.category && item.id !== product.id).slice(0, 4)
+  const others = products.filter((item) => item.id !== product.id)
+  const sameCategory = others.filter((item) => item.category === product.category)
+  const related = sameCategory.slice(0, 3)
+  const mayLike = [...sameCategory, ...others.filter((item) => item.category !== product.category)].slice(0, 12)
   const line = {
     productId: product.id,
     name: product.name,
@@ -130,176 +153,164 @@ export default function ProductDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-4">
-          <div className="flex max-h-[380px] items-center justify-center overflow-hidden bg-studio">
-            {gallery[photo] && <img src={gallery[photo]} alt={product.name} className="max-h-[380px] w-full object-contain" />}
-          </div>
-          {gallery.length > 1 && (
-            <div className="mt-2 flex gap-2 overflow-x-auto">
-              {gallery.map((src, index) => (
+    <div className="mx-auto max-w-7xl px-4 py-4 md:py-6">
+      <nav className="mb-3 truncate text-[11px] text-neutral-500">
+        <Link to="/" className="hover:text-ink">
+          {t('home')}
+        </Link>
+        <span> › </span>
+        <Link to={`/shop/${product.category}`} className="hover:text-ink">
+          {t(product.category)}
+        </Link>
+        <span> › </span>
+        <span className="text-ink">{product.name}</span>
+      </nav>
+
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        <div className="min-w-0 space-y-8 lg:col-span-9">
+          <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 md:gap-8">
+            <div className="min-w-0">
+              <ProductGallery images={gallery} name={product.name} />
+            </div>
+
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold leading-tight tracking-tight md:text-3xl">{product.name}</h1>
+              <p className="mt-1 text-xs text-neutral-500">
+                {t(product.category)}
+                {product.badge ? ` · ${product.badge === 'Best Seller' ? t('bestSeller') : product.badge === 'Featured' ? t('featured') : product.badge}` : ''}
+              </p>
+              <div className="mt-3 flex flex-wrap items-baseline gap-2">
+                <p className="text-2xl font-semibold">{formatBdt(product.price)}</p>
+                {product.compareAt > product.price && <p className="text-sm text-neutral-400 line-through">{formatBdt(product.compareAt)}</p>}
+                {percent > 0 && <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold">{t('percentOff', { percent })}</span>}
+              </div>
+
+              <div className="mt-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{swatchLabel}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {product.colors.map((swatch) => (
+                    <button
+                      key={swatch.name}
+                      type="button"
+                      aria-pressed={color === swatch.name}
+                      onClick={() => setColor(swatch.name)}
+                      className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 py-2 text-xs ${
+                        color === swatch.name ? 'border-ink bg-ink text-white' : 'border-line'
+                      }`}
+                    >
+                      <span className="h-3 w-3 rounded-full ring-1 ring-black/10" style={{ backgroundColor: swatch.hex }} />
+                      {swatch.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{t('size')}</p>
+                  <button type="button" className="py-1 text-xs underline" onClick={() => setGuideOpen(true)}>
+                    {t('sizeGuide')}
+                  </button>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {sizes.map((option) => {
+                    const optionStock = stockFor(product, option, color)
+                    const selected = option === size
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={optionStock === 0}
+                        onClick={() => setSize(option)}
+                        className={`min-h-10 min-w-12 rounded-full border px-3.5 py-2 text-xs disabled:line-through disabled:opacity-40 ${
+                          selected ? 'border-ink bg-ink text-white' : 'border-line'
+                        }`}
+                      >
+                        {option}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className={`mt-2 text-xs ${stock > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {stock > 0 ? t('inStock', { count: stock }) : t('soldOut')}
+                </p>
+              </div>
+
+              <div className="mt-4 flex items-center gap-3">
+                <div className="flex items-center border border-line">
+                  <button type="button" aria-label="Decrease quantity" className="grid h-11 w-11 place-items-center" onClick={() => setQty((value) => Math.max(1, value - 1))}>
+                    <Minus size={14} />
+                  </button>
+                  <span className="min-w-8 text-center text-sm tabular-nums">{qty}</span>
+                  <button type="button" aria-label="Increase quantity" className="grid h-11 w-11 place-items-center" onClick={() => setQty((value) => Math.min(stock || 1, value + 1))}>
+                    <Plus size={14} />
+                  </button>
+                </div>
+              </div>
+
+              <div ref={buyRef} className="mt-4 grid grid-cols-2 gap-2">
                 <button
-                  key={`${src}-${index}`}
                   type="button"
-                  onClick={() => setPhoto(index)}
-                  className={`h-14 w-14 shrink-0 bg-studio ${photo === index ? 'ring-1 ring-ink' : ''}`}
+                  disabled={stock <= 0}
+                  onClick={openCheckout}
+                  className="h-12 bg-ink px-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-white disabled:opacity-40"
                 >
-                  <img src={src} alt="" className="h-full w-full object-cover" />
+                  {t('orderCta')}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  disabled={stock <= 0}
+                  onClick={addToBag}
+                  className="h-12 border border-ink px-3 text-xs font-semibold uppercase tracking-[0.12em] disabled:opacity-40"
+                >
+                  {t('addToBag')}
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-4">
+                <OffersBox promos={promos} settings={settings} />
+                <TrustBadges />
+              </div>
+            </div>
+          </div>
+
+          {checkoutOpen && (
+            <div id="cod-checkout" ref={checkoutRef} className="max-w-xl scroll-mt-24">
+              <CheckoutForm items={stock > 0 ? [line] : []} />
             </div>
           )}
+
+          <InfoTabs product={product} stock={stock} />
+          <BannerStrip banners={banners} />
         </div>
 
-        <div className="lg:col-span-5">
-          <nav className="text-[11px] text-neutral-500">
-            <Link to="/" className="hover:text-ink">
-              {t('home')}
-            </Link>
-            <span> &gt; </span>
-            <Link to={`/shop/${product.category}`} className="hover:text-ink">
-              {t(product.category)}
-            </Link>
-            <span> &gt; </span>
-            <span className="text-ink">{product.name}</span>
-          </nav>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight md:text-3xl">{product.name}</h1>
-          <p className="mt-1 text-xs text-neutral-500">
-            {t(product.category)}
-            {product.badge ? ` · ${product.badge === 'Best Seller' ? t('bestSeller') : product.badge === 'Featured' ? t('featured') : product.badge}` : ''}
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <p className="text-xl font-semibold">{formatBdt(product.price)}</p>
-            {product.compareAt > product.price && <p className="text-sm text-neutral-400 line-through">{formatBdt(product.compareAt)}</p>}
-            {percent > 0 && <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold">{t('percentOff', { percent })}</span>}
-          </div>
-          <p className="mt-3 text-sm leading-6 text-neutral-600">{product.description}</p>
-
-          <div className="mt-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{swatchLabel}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {product.colors.map((swatch) => (
-                <button
-                  key={swatch.name}
-                  type="button"
-                  onClick={() => {
-                    setColor(swatch.name)
-                    setPhoto(0)
-                  }}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${
-                    color === swatch.name ? 'border-ink bg-ink text-white' : 'border-line'
-                  }`}
-                >
-                  <span className="h-2.5 w-2.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: swatch.hex }} />
-                  {swatch.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{t('size')}</p>
-              <button type="button" className="text-xs underline" onClick={() => setGuideOpen(true)}>
-                {t('sizeGuide')}
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {sizes.map((option) => {
-                const optionStock = stockFor(product, option, color)
-                const selected = option === size
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    disabled={optionStock === 0}
-                    onClick={() => setSize(option)}
-                    className={`rounded-full border px-3 py-1.5 text-xs disabled:line-through disabled:opacity-40 ${
-                      selected ? 'border-ink bg-ink text-white' : 'border-line'
-                    }`}
-                  >
-                    {option}
-                  </button>
-                )
-              })}
-            </div>
-            <p className={`mt-2 text-xs ${stock > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-              {stock > 0 ? t('inStock', { count: stock }) : t('soldOut')}
-            </p>
-          </div>
-
-          <div className="mt-4 flex items-center border border-line w-fit">
-            <button type="button" aria-label="Decrease quantity" className="px-3 py-2" onClick={() => setQty((value) => Math.max(1, value - 1))}>
-              <Minus size={14} />
-            </button>
-            <span className="min-w-8 text-center text-sm">{qty}</span>
-            <button
-              type="button"
-              aria-label="Increase quantity"
-              className="px-3 py-2"
-              onClick={() => setQty((value) => Math.min(stock || 1, value + 1))}
-            >
-              <Plus size={14} />
-            </button>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={stock <= 0}
-              onClick={openCheckout}
-              className="bg-ink px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-white disabled:opacity-40"
-            >
-              {t('orderCta')}
-            </button>
-            <button
-              type="button"
-              disabled={stock <= 0}
-              onClick={addToBag}
-              className="border border-ink px-3 py-3 text-xs font-semibold uppercase tracking-[0.12em] disabled:opacity-40"
-            >
-              {t('addToBag')}
-            </button>
-          </div>
-
-          <div className="mt-5 border border-line p-3">
-            <p className="text-xs font-semibold">{t('availableOffers')}</p>
-            <ul className="mt-2 space-y-1.5 text-xs leading-5 text-neutral-700">
-              {settings.threshold_enabled && <li>{t('freeDeliveryOver', { amount: formatBdt(settings.threshold_amount) })}</li>}
-              {promos.map((promo) => (
-                <li key={promo.code}>
-                  <span className="font-semibold">{String(promo.code).toUpperCase()}</span>
-                  {' · '}
-                  {promoValue(promo)}
-                  {Number(promo.min_order_amount) > 0 ? ` · ${formatBdt(promo.min_order_amount)}+` : ''}
-                </li>
-              ))}
-              {!settings.threshold_enabled && !promos.length && <li className="text-neutral-500">{t('cod')}</li>}
-            </ul>
-          </div>
-        </div>
-
-        <aside className="lg:col-span-3">
-          <h2 className="text-sm font-semibold">{t('moreLike')}</h2>
-          {!related.length && <p className="mt-3 text-xs text-neutral-500">{t('catalog')}</p>}
-          <ul className="mt-3 space-y-4">
-            {related.map((item) => (
-              <li key={item.id}>
-                <ProductCard product={item} />
-              </li>
-            ))}
-          </ul>
+        <aside className="hidden lg:sticky lg:top-24 lg:col-span-3 lg:block">
+          <h2 className="mb-3 text-sm font-semibold">{t('moreLike')}</h2>
+          <CompactRelated products={related} />
         </aside>
       </div>
 
-      {checkoutOpen && (
-        <div id="cod-checkout" ref={checkoutRef} className="mt-10 max-w-xl scroll-mt-24">
-          <CheckoutForm items={stock > 0 ? [line] : []} />
-        </div>
+      {mayLike.length > 0 && (
+        <section className="mt-12">
+          <h2 className="mb-4 text-lg font-semibold uppercase tracking-tight md:text-xl">{t('pdMayLike')}</h2>
+          <ProductGrid products={mayLike} loading={false} />
+        </section>
       )}
+
       <ProductReviews product={product} />
       <SizeGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <BuyBar
+        visible={barVisible}
+        price={product.price}
+        compareAt={product.compareAt}
+        disabled={stock <= 0}
+        onOrder={() => {
+          setShowBar(false)
+          openCheckout()
+        }}
+        onAdd={addToBag}
+      />
     </div>
   )
 }

@@ -59,7 +59,7 @@ export default function ProductCard({ product, best = product.bestSeller }) {
     <article title={product.name} className="group">
       <div className="relative bg-studio">
         <Link to={`/product/${product.slug}`} title={product.name} className="relative block aspect-square overflow-hidden">
-          {primary && <img src={primary} alt={product.name} className="absolute inset-0 h-full w-full object-cover" />}
+          {primary && <img src={primary} alt={product.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
         </Link>
         {percent > 0 && (
           <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold text-white">

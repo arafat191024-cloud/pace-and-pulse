@@ -80,3 +80,9 @@ button:not(:disabled) {
   background: #111111;
   color: #ffffff;
 }
+
+@media (max-width: 767px) {
+  body[data-buybar] .help-fab {
+    bottom: 8.5rem;
+  }
+}

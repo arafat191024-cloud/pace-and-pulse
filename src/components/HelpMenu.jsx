@@ -22,7 +22,7 @@ export default function HelpMenu() {
   }, [open])
 
   return (
-    <div ref={rootRef} className="no-print fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div ref={rootRef} className="help-fab no-print fixed bottom-5 right-5 z-50 flex flex-col items-end transition-[bottom] duration-200">
       {open && (
         <div className="mb-3 w-64 rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl">
           <a href={CONTACT.messenger} target="_blank" rel="noopener noreferrer" className={item}>

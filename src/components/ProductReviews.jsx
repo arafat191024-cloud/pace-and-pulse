@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useLang } from '../context/LanguageContext'
@@ -19,6 +19,9 @@ const COPY = {
     local: 'Saved on this device until the reviews table is available.',
     average: 'Average',
     reviews: 'reviews',
+    write: 'Write a review',
+    showAll: 'Show all {count} reviews',
+    showLess: 'Show less',
   },
   bn: {
     title: 'রেটিং ও রিভিউ',
@@ -33,6 +36,9 @@ const COPY = {
     local: 'রিভিউ টেবিল চালু না হওয়া পর্যন্ত এটি এই ডিভাইসে সেভ আছে।',
     average: 'গড়',
     reviews: 'রিভিউ',
+    write: 'রিভিউ লিখুন',
+    showAll: 'সব {count}টি রিভিউ দেখুন',
+    showLess: 'কম দেখুন',
   },
 }
 
@@ -69,9 +75,33 @@ export default function ProductReviews({ product }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [near, setNear] = useState(false)
+  const rootRef = useRef(null)
+
+  // Load reviews only when the section is about to scroll into view.
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setNear(true)
+      return undefined
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setNear(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '400px 0px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
-    if (!product?.id) return undefined
+    if (!product?.id || !near) return undefined
     let active = true
     loadReviews(product.id)
       .then((result) => {
@@ -85,13 +115,18 @@ export default function ProductReviews({ product }) {
     return () => {
       active = false
     }
-  }, [product?.id])
+  }, [product?.id, near])
 
   useEffect(() => {
     if (profile?.full_name) setName(profile.full_name)
   }, [profile?.full_name])
 
   const summary = reviewSummary(reviews)
+  const breakdown = [5, 4, 3, 2, 1].map((star) => ({
+    star,
+    count: reviews.filter((review) => Math.round(Number(review.rating) || 0) === star).length,
+  }))
+  const shown = expanded ? reviews : reviews.slice(0, 3)
 
   async function send(event) {
     event.preventDefault()
@@ -132,66 +167,98 @@ export default function ProductReviews({ product }) {
   }
 
   return (
-    <section className="mx-auto mt-12 max-w-3xl border-t border-line pt-8">
-      <h2 className="text-xl font-semibold tracking-tight">{copy.title}</h2>
-      <p className="mt-2 text-sm text-neutral-600">
-        {summary.count
-          ? `${copy.average} ${summary.average.toFixed(1)} · ${summary.count} ${copy.reviews}`
-          : copy.empty}
-      </p>
-      {summary.count > 0 && (
-        <div className="mt-2">
-          <Stars value={Math.round(summary.average)} />
-        </div>
-      )}
-
-      <ul className="mt-6 space-y-4">
-        {reviews.map((review) => (
-          <li key={review.id} className="border border-line p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium">{review.author_name || 'Customer'}</p>
-              <Stars value={Number(review.rating) || 0} />
+    <section ref={rootRef} className="mt-12 border-t border-line pt-8">
+      <h2 className="text-lg font-semibold tracking-tight md:text-xl">{copy.title}</h2>
+      <div className="mt-5 grid gap-8 md:grid-cols-[280px_minmax(0,1fr)]">
+        <div>
+          <div className="flex items-end gap-3">
+            <p className="text-5xl font-semibold leading-none tabular-nums">{summary.count ? summary.average.toFixed(1) : '0.0'}</p>
+            <div className="pb-1">
+              <Stars value={Math.round(summary.average)} />
+              <p className="mt-1 text-xs text-neutral-500">
+                {summary.count} {copy.reviews}
+              </p>
             </div>
-            <p className="mt-2 text-sm leading-6 text-neutral-700">{review.body}</p>
-          </li>
-        ))}
-      </ul>
-
-      {user ? (
-        <form onSubmit={send} className="mt-6 max-w-xl space-y-3">
-          <Stars value={rating} onChange={setRating} />
-          <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} placeholder={copy.name} />
-          <textarea className={fieldClass} rows={4} value={body} onChange={(event) => setBody(event.target.value)} placeholder={copy.review} required />
-          {message && <p className="text-sm text-neutral-700">{message}</p>}
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <button type="submit" disabled={pending} className="bg-ink px-5 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-white disabled:opacity-40">
-            {copy.submit}
-          </button>
-        </form>
-      ) : (
-        <div className="mt-6 max-w-xl border border-line p-4">
-          <p className="text-sm text-neutral-700">{copy.prompt}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setShowSignIn((current) => !current)} className="bg-ink px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-white">
-              {copy.signIn}
-            </button>
-            <Link to="/account" className="border border-line px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em]">
-              {copy.account}
-            </Link>
           </div>
-          {showSignIn && (
-            <form onSubmit={login} className="mt-4 space-y-3">
-              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email" className={fieldClass} autoComplete="email" />
-              <input type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" className={fieldClass} autoComplete="current-password" />
-              {error && <p className="text-sm text-red-600">{error}</p>}
-              <button type="submit" disabled={pending} className="bg-ink px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-40">
-                {copy.signIn}
-              </button>
-            </form>
-          )}
+          <ul className="mt-4 space-y-1.5" aria-label={copy.title}>
+            {breakdown.map((row) => (
+              <li key={row.star} className="flex items-center gap-2 text-xs">
+                <span className="w-7 shrink-0 tabular-nums text-neutral-600">{row.star}★</span>
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-studio">
+                  <span className="block h-full rounded-full bg-gold" style={{ width: `${summary.count ? (row.count / summary.count) * 100 : 0}%` }} />
+                </span>
+                <span className="w-6 shrink-0 text-right tabular-nums text-neutral-500">{row.count}</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setWriting((current) => !current)}
+            aria-expanded={writing}
+            className="mt-5 h-11 w-full border border-ink text-xs font-semibold uppercase tracking-[0.14em]"
+          >
+            {copy.write}
+          </button>
         </div>
-      )}
-      {source === 'local' && user && <p className="mt-3 text-xs text-neutral-500">{copy.local}</p>}
+
+        <div className="min-w-0">
+          {!summary.count && <p className="text-sm text-neutral-600">{copy.empty}</p>}
+          <ul className="space-y-3">
+            {shown.map((review) => (
+              <li key={review.id} className="rounded-lg border border-line p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium">{review.author_name || 'Customer'}</p>
+                  <Stars value={Number(review.rating) || 0} />
+                </div>
+                <p className="mt-2 text-sm leading-6 text-neutral-700">{review.body}</p>
+              </li>
+            ))}
+          </ul>
+          {reviews.length > 3 && (
+            <button type="button" onClick={() => setExpanded((current) => !current)} className="mt-3 text-xs font-semibold underline">
+              {expanded ? copy.showLess : copy.showAll.replace('{count}', reviews.length)}
+            </button>
+          )}
+
+          {writing &&
+            (user ? (
+              <form onSubmit={send} className="mt-6 max-w-xl space-y-3 rounded-lg border border-line p-4">
+                <Stars value={rating} onChange={setRating} />
+                <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} placeholder={copy.name} />
+                <textarea className={fieldClass} rows={4} value={body} onChange={(event) => setBody(event.target.value)} placeholder={copy.review} required />
+                {message && <p className="text-sm text-neutral-700">{message}</p>}
+                {error && <p className="text-sm text-red-600">{error}</p>}
+                <button type="submit" disabled={pending} className="h-11 bg-ink px-5 text-xs font-semibold uppercase tracking-[0.16em] text-white disabled:opacity-40">
+                  {copy.submit}
+                </button>
+              </form>
+            ) : (
+              <div className="mt-6 max-w-xl rounded-lg border border-line p-4">
+                <p className="text-sm text-neutral-700">{copy.prompt}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setShowSignIn((current) => !current)} className="h-11 bg-ink px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white">
+                    {copy.signIn}
+                  </button>
+                  <Link to="/account" className="grid h-11 place-items-center border border-line px-4 text-xs font-semibold uppercase tracking-[0.14em]">
+                    {copy.account}
+                  </Link>
+                </div>
+                {showSignIn && (
+                  <form onSubmit={login} className="mt-4 space-y-3">
+                    <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email" className={fieldClass} autoComplete="email" />
+                    <input type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" className={fieldClass} autoComplete="current-password" />
+                    {error && <p className="text-sm text-red-600">{error}</p>}
+                    <button type="submit" disabled={pending} className="h-11 bg-ink px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white disabled:opacity-40">
+                      {copy.signIn}
+                    </button>
+                  </form>
+                )}
+              </div>
+            ))}
+          {message && !writing && <p className="mt-3 text-sm text-neutral-700">{message}</p>}
+          {source === 'local' && user && <p className="mt-3 text-xs text-neutral-500">{copy.local}</p>}
+        </div>
+      </div>
     </section>
   )
 }
