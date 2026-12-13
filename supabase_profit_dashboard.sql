@@ -9,6 +9,13 @@ create table if not exists public.product_costs (
   updated_at timestamptz not null default now()
 );
 
+-- 'own' = our stock (cost_price is what we paid).
+-- 'partner' = someone else's product we sell; commission is our profit per unit,
+-- the rest of the sale price is owed to the owner.
+alter table public.product_costs add column if not exists cost_type text not null default 'own';
+alter table public.product_costs add column if not exists commission numeric check (commission >= 0);
+alter table public.product_costs alter column cost_price drop not null;
+
 create table if not exists public.shop_expenses (
   id uuid primary key default gen_random_uuid(),
   spent_on date not null default current_date,

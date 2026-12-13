@@ -12,6 +12,7 @@ import {
   dayKey,
   deleteExpense,
   expenseLabel,
+  hasCost,
   loadExpenses,
   loadProductCosts,
   presetRange,
@@ -56,27 +57,40 @@ function SetupNotice() {
     <div className="border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
       <p className="font-semibold">One-time setup needed</p>
       <p className="mt-1 leading-6">
-        Open Supabase → <b>SQL Editor</b> → New query, paste the contents of <code className="bg-white px-1">supabase_profit_dashboard.sql</code> from the project, and click <b>Run</b>. Then reload this page. It creates two admin-only tables for buying prices and expenses.
+        Open Supabase → <b>SQL Editor</b> → New query, paste the latest <code className="bg-white px-1">supabase_profit_dashboard.sql</code> from the project, and click <b>Run</b>. Then reload this page. It is safe to run again — it only adds what is missing (admin-only tables for buying prices, partner products and expenses).
       </p>
     </div>
   )
 }
 
-function CostRow({ product, cost, onSaved }) {
-  const [value, setValue] = useState(cost == null ? '' : String(cost))
+function CostRow({ product, entry, onSaved }) {
+  const initial = {
+    type: entry?.type || 'own',
+    cost: entry?.cost == null ? '' : String(entry.cost),
+    commission: entry?.commission == null ? '' : String(entry.commission),
+  }
+  const [draft, setDraft] = useState(initial)
   const [state, setState] = useState('')
-  const dirty = value !== (cost == null ? '' : String(cost))
-  const unitProfit = value === '' ? null : product.price - Number(value)
+  const partner = draft.type === 'partner'
+  const field = partner ? 'commission' : 'cost'
+  const dirty = draft.type !== initial.type || draft[field] !== initial[field]
+  const empty = draft[field] === ''
+  const unitProfit = empty ? null : partner ? Number(draft.commission) : product.price - Number(draft.cost)
 
   async function save() {
     setState('saving')
     try {
-      const saved = await saveProductCost(product.id, value)
+      const saved = await saveProductCost(product.id, draft)
       onSaved(product.id, saved)
       setState('saved')
     } catch (err) {
-      setState(err.message)
+      setState(err.setup ? 'Run the updated SQL first (see the notice above).' : err.message)
     }
+  }
+
+  function update(partial) {
+    setDraft((current) => ({ ...current, ...partial }))
+    setState('')
   }
 
   return (
@@ -89,19 +103,28 @@ function CostRow({ product, cost, onSaved }) {
       </td>
       <td className="py-2 pr-3 text-right tabular-nums">{formatBdt(product.price)}</td>
       <td className="py-2 pr-3">
+        <div className="flex justify-end border border-line text-[10px] font-semibold uppercase tracking-wider" role="group" aria-label={`${product.name} type`}>
+          {[
+            ['own', 'Own stock'],
+            ['partner', 'Partner'],
+          ].map(([value, text]) => (
+            <button key={value} type="button" aria-pressed={draft.type === value} onClick={() => update({ type: value })} className={`flex-1 whitespace-nowrap px-2 py-1.5 ${draft.type === value ? 'bg-ink text-white' : 'bg-white text-neutral-500'}`}>
+              {text}
+            </button>
+          ))}
+        </div>
+      </td>
+      <td className="py-2 pr-3">
         <div className="flex items-center justify-end gap-1.5">
           <input
             type="number"
             min="0"
-            value={value}
-            placeholder="—"
-            onChange={(event) => {
-              setValue(event.target.value)
-              setState('')
-            }}
+            value={draft[field]}
+            placeholder={partner ? 'profit/pc' : 'buying'}
+            onChange={(event) => update({ [field]: event.target.value })}
             onKeyDown={(event) => event.key === 'Enter' && dirty && save()}
-            className={`${input} w-24 py-1.5 text-right tabular-nums ${cost == null && value === '' ? 'border-amber-300 bg-amber-50' : ''}`}
-            aria-label={`${product.name} buying price`}
+            className={`${input} w-24 py-1.5 text-right tabular-nums ${!hasCost(entry) && empty ? 'border-amber-300 bg-amber-50' : ''}`}
+            aria-label={partner ? `${product.name} our profit per piece` : `${product.name} buying price`}
           />
           <button type="button" disabled={!dirty || state === 'saving'} onClick={save} className={`w-14 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${dirty ? 'bg-ink text-white' : 'text-neutral-300'}`}>
             {state === 'saving' ? '…' : state === 'saved' && !dirty ? '✓' : 'Save'}
@@ -111,6 +134,7 @@ function CostRow({ product, cost, onSaved }) {
       </td>
       <td className={`py-2 text-right tabular-nums ${unitProfit == null ? 'text-neutral-400' : unitProfit < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
         {unitProfit == null ? '—' : `${money(unitProfit)} (${product.price ? Math.round((unitProfit / product.price) * 100) : 0}%)`}
+        {partner && !empty && <span className="block text-[11px] text-neutral-500">owner gets {formatBdt(Math.max(0, product.price - Number(draft.commission)))}</span>}
       </td>
     </tr>
   )
@@ -172,7 +196,7 @@ export default function SalesPanel() {
     [orders, expenses, costs, products, mode, range.from, range.to],
   )
   const { current, previous, series, granularity } = report
-  const missingCostProducts = products.filter((product) => costs[product.id] == null).length
+  const missingCostProducts = products.filter((product) => !hasCost(costs[product.id])).length
 
   async function submitExpense(event) {
     event.preventDefault()
@@ -260,13 +284,17 @@ export default function SalesPanel() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Kpi title="Net profit" value={money(current.netProfit)} delta={change(current.netProfit, previous.netProfit)} sub={`${(current.margin * 100).toFixed(0)}% margin`} emphasis />
         <Kpi title="Revenue" value={formatBdt(current.revenue)} delta={change(current.revenue, previous.revenue)} sub={`incl. ${formatBdt(current.delivery)} delivery`} />
-        <Kpi title="Product cost" value={formatBdt(current.cogs)} sub={`${current.units} item${current.units === 1 ? '' : 's'} sold`} />
+        <Kpi
+          title="Product cost"
+          value={formatBdt(current.cogs)}
+          sub={current.partnerUnits ? `own ${formatBdt(current.ownCost)} · partners ${formatBdt(current.partnerPayable)}` : `${current.units} item${current.units === 1 ? '' : 's'} sold`}
+        />
         <Kpi title="Expenses" value={formatBdt(current.expenseTotal)} delta={change(current.expenseTotal, previous.expenseTotal)} invert sub="ads, vara, courier…" />
         <Kpi title="Orders" value={String(current.orderCount)} delta={change(current.orderCount, previous.orderCount)} sub={`avg ${formatBdt(current.avgOrder)}`} />
         <Kpi title="Gross profit" value={money(current.grossProfit)} sub="sales − product cost" />
       </div>
 
-      {(current.missingCostUnits > 0 || current.returnedCount > 0) && (
+      {(current.missingCostUnits > 0 || current.returnedCount > 0 || current.partnerPayable > 0) && (
         <div className="flex flex-col gap-2 text-sm">
           {current.missingCostUnits > 0 && (
             <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
@@ -274,6 +302,11 @@ export default function SalesPanel() {
               <button type="button" className="font-semibold underline" onClick={() => setShowCosts(true)}>
                 Add buying prices
               </button>
+            </p>
+          )}
+          {current.partnerPayable > 0 && (
+            <p className="border border-sky-200 bg-sky-50 px-3 py-2 text-sky-950">
+              🤝 Pay to partners: <b className="tabular-nums">{formatBdt(current.partnerPayable)}</b> for {current.partnerUnits} partner item{current.partnerUnits === 1 ? '' : 's'} sold in this period. This is their money, not yours — it is already taken out of profit.
             </p>
           )}
           {current.returnedCount > 0 && (
@@ -401,7 +434,7 @@ export default function SalesPanel() {
                     <th className="py-2 pr-3 text-left font-semibold">Product</th>
                     <th className="py-2 pr-3 text-right font-semibold">Sold</th>
                     <th className="py-2 pr-3 text-right font-semibold">Revenue</th>
-                    <th className="py-2 pr-3 text-right font-semibold">Cost</th>
+                    <th className="py-2 pr-3 text-right font-semibold">Cost / owner</th>
                     <th className="py-2 text-right font-semibold">Profit</th>
                   </tr>
                 </thead>
@@ -410,7 +443,8 @@ export default function SalesPanel() {
                     <tr key={row.key}>
                       <td className="max-w-[220px] py-2 pr-3">
                         <span className="block truncate">{row.name}</span>
-                        {row.missingCost && <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">no buying price</span>}
+                        {row.partner && <span className="mr-2 text-[10px] font-semibold uppercase tracking-wider text-sky-700">partner</span>}
+                        {row.missingCost && <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">{row.partner ? 'no profit set' : 'no buying price'}</span>}
                       </td>
                       <td className="py-2 pr-3 text-right">{row.units}</td>
                       <td className="py-2 pr-3 text-right">{formatBdt(row.revenue)}</td>
@@ -434,27 +468,29 @@ export default function SalesPanel() {
       <section className={card}>
         <button type="button" onClick={() => setShowCosts((v) => !v)} className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={showCosts}>
           <span>
-            <span className={label}>Buying prices (কেনা দাম)</span>
+            <span className={label}>Buying prices &amp; partner products</span>
             <span className="mt-1 block text-sm text-neutral-600">
-              Only you can see these. {missingCostProducts ? `${missingCostProducts} product${missingCostProducts === 1 ? '' : 's'} still missing a price.` : 'All products have a price.'}
+              Own stock: enter what you paid. Partner: enter your profit per piece — the rest goes to the owner. Only you can see these.{' '}
+              {missingCostProducts ? `${missingCostProducts} product${missingCostProducts === 1 ? '' : 's'} still missing.` : 'All set.'}
             </span>
           </span>
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">{showCosts ? 'Hide' : 'Edit'}</span>
         </button>
         {showCosts && (
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="text-[11px] uppercase tracking-[0.12em] text-neutral-500">
                 <tr className="border-b border-line">
                   <th className="py-2 pr-3 text-left font-semibold">Product</th>
                   <th className="py-2 pr-3 text-right font-semibold">Selling</th>
-                  <th className="py-2 pr-3 text-right font-semibold">Buying</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Type</th>
+                  <th className="py-2 pr-3 text-right font-semibold">Buying / profit per pc</th>
                   <th className="py-2 text-right font-semibold">Profit / unit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {products.map((product) => (
-                  <CostRow key={product.id} product={product} cost={costs[product.id]} onSaved={(id, value) => setCosts((current) => ({ ...current, [id]: value }))} />
+                  <CostRow key={product.id} product={product} entry={costs[product.id]} onSaved={(id, value) => setCosts((current) => ({ ...current, [id]: value }))} />
                 ))}
               </tbody>
             </table>

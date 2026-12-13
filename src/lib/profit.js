@@ -28,10 +28,10 @@ export function countsAsSale(status, mode) {
   return value !== 'cancelled' && value !== 'returned'
 }
 
-const MISSING = /relation .* does not exist|could not find the table|PGRST205|42P01/i
+const MISSING = /relation .* does not exist|could not find the table|PGRST205|42P01|column .*(cost_type|commission).* does not exist|42703/i
 
 function tableError(error) {
-  if (MISSING.test(error?.message || '') || error?.code === '42P01' || error?.code === 'PGRST205') {
+  if (MISSING.test(error?.message || '') || ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(error?.code)) {
     const err = new Error('SETUP_REQUIRED')
     err.setup = true
     return err
@@ -40,18 +40,46 @@ function tableError(error) {
 }
 
 export async function loadProductCosts() {
-  const result = await supabase.from('product_costs').select('product_id, cost_price')
+  const result = await supabase.from('product_costs').select('product_id, cost_price, cost_type, commission')
   if (result.error) throw tableError(result.error)
-  return Object.fromEntries((result.data || []).map((row) => [row.product_id, Number(row.cost_price) || 0]))
+  return Object.fromEntries(
+    (result.data || []).map((row) => [
+      row.product_id,
+      {
+        type: row.cost_type === 'partner' ? 'partner' : 'own',
+        cost: row.cost_price == null ? null : Number(row.cost_price),
+        commission: row.commission == null ? null : Number(row.commission),
+      },
+    ]),
+  )
 }
 
-export async function saveProductCost(productId, cost) {
-  const value = Math.max(0, Number(cost) || 0)
-  const result = await supabase
-    .from('product_costs')
-    .upsert({ product_id: productId, cost_price: value, updated_at: new Date().toISOString() }, { onConflict: 'product_id' })
+// entry: { type: 'own' | 'partner', cost, commission }
+export async function saveProductCost(productId, entry) {
+  const type = entry.type === 'partner' ? 'partner' : 'own'
+  const toNumber = (value) => (value === '' || value == null ? null : Math.max(0, Number(value) || 0))
+  const row = {
+    product_id: productId,
+    cost_type: type,
+    cost_price: type === 'own' ? toNumber(entry.cost) : null,
+    commission: type === 'partner' ? toNumber(entry.commission) : null,
+    updated_at: new Date().toISOString(),
+  }
+  const result = await supabase.from('product_costs').upsert(row, { onConflict: 'product_id' })
   if (result.error) throw tableError(result.error)
-  return value
+  return { type, cost: row.cost_price, commission: row.commission }
+}
+
+// Cost of one unit sold at `price`: own → buying price; partner → price minus our profit.
+export function unitCostFor(entry, price) {
+  if (!entry) return null
+  if (entry.type === 'partner') return entry.commission == null ? null : Math.max(0, price - entry.commission)
+  return entry.cost
+}
+
+export function hasCost(entry) {
+  if (!entry) return false
+  return entry.type === 'partner' ? entry.commission != null : entry.cost != null
 }
 
 export async function loadExpenses() {
@@ -192,6 +220,9 @@ function summarize(orders, expenses, costs, index, mode, from, to) {
   let cogs = 0
   let units = 0
   let missingCostUnits = 0
+  let ownCost = 0
+  let partnerPayable = 0
+  let partnerUnits = 0
   const perProduct = new Map()
 
   for (const order of sold) {
@@ -201,10 +232,19 @@ function summarize(orders, expenses, costs, index, mode, from, to) {
     for (const item of order.items) {
       const qty = Number(item.quantity) || 0
       const product = itemProduct(item, index)
-      const unitCost = product && costs[product.id] != null ? costs[product.id] : null
+      const entry = product ? costs[product.id] : null
+      const price = Number(item.unit_price) || 0
+      const unitCost = unitCostFor(entry, price)
+      const partner = entry?.type === 'partner'
       units += qty
       if (unitCost == null) missingCostUnits += qty
       cogs += (unitCost || 0) * qty
+      if (partner) {
+        partnerPayable += (unitCost || 0) * qty
+        partnerUnits += qty
+      } else {
+        ownCost += (unitCost || 0) * qty
+      }
       const key = product?.id || `name:${item.product_name}`
       const row = perProduct.get(key) || {
         key,
@@ -214,6 +254,7 @@ function summarize(orders, expenses, costs, index, mode, from, to) {
         revenue: 0,
         cost: 0,
         missingCost: false,
+        partner,
       }
       row.units += qty
       row.revenue += (Number(item.unit_price) || 0) * qty
@@ -241,6 +282,9 @@ function summarize(orders, expenses, costs, index, mode, from, to) {
     productSales,
     delivery,
     cogs,
+    ownCost,
+    partnerPayable,
+    partnerUnits,
     grossProfit,
     expenseTotal,
     netProfit,
@@ -277,7 +321,7 @@ export function buildReport({ orders, expenses, costs, products, mode, from, to 
     bucket.orders += 1
     for (const item of order.items) {
       const product = itemProduct(item, index)
-      const unitCost = product && costs[product.id] != null ? costs[product.id] : 0
+      const unitCost = unitCostFor(product ? costs[product.id] : null, Number(item.unit_price) || 0) || 0
       bucket.cogs += unitCost * (Number(item.quantity) || 0)
     }
   }
