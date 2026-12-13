@@ -6,7 +6,7 @@ import { contentsFor, trackEvent } from '../lib/metaPixel'
 import ProductReviews from '../components/ProductReviews'
 import ProductGrid from '../components/ProductGrid'
 import ProductGallery from '../components/product/ProductGallery'
-import { BannerStrip, BuyBar, CompactRelated, InfoTabs, OffersBox, TrustBadges } from '../components/product/ProductExtras'
+import { BannerStrip, BuyBar, CompactRelated, OffersBox, TrustBadges } from '../components/product/ProductExtras'
 import SizeGuideModal from '../components/SizeGuideModal'
 import { useCart } from '../context/CartContext'
 import { useCatalog } from '../context/CatalogContext'
@@ -184,6 +184,7 @@ export default function ProductDetail() {
                 {product.compareAt > product.price && <p className="text-sm text-neutral-400 line-through">{formatBdt(product.compareAt)}</p>}
                 {percent > 0 && <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold">{t('percentOff', { percent })}</span>}
               </div>
+              {product.description && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-neutral-600">{product.description}</p>}
 
               <div className="mt-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">{swatchLabel}</p>
@@ -281,7 +282,7 @@ export default function ProductDetail() {
             </div>
           )}
 
-          <InfoTabs product={product} stock={stock} />
+          <ProductReviews product={product} />
           <BannerStrip banners={banners} />
         </div>
 
@@ -298,7 +299,6 @@ export default function ProductDetail() {
         </section>
       )}
 
-      <ProductReviews product={product} />
       <SizeGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
       <BuyBar
         visible={barVisible}

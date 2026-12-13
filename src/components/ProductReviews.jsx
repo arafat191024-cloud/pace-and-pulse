@@ -167,7 +167,7 @@ export default function ProductReviews({ product }) {
   }
 
   return (
-    <section ref={rootRef} className="mt-12 border-t border-line pt-8">
+    <section ref={rootRef} className="border-t border-line pt-6">
       <h2 className="text-lg font-semibold tracking-tight md:text-xl">{copy.title}</h2>
       <div className="mt-5 grid gap-8 md:grid-cols-[280px_minmax(0,1fr)]">
         <div>

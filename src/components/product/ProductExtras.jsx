@@ -2,8 +2,7 @@ import { Check, Copy, RefreshCw, ShieldCheck, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLang } from '../../context/LanguageContext'
-import { POLICY_POINTS } from '../../data/policies'
-import { DELIVERY_FEES, formatBdt } from '../../lib/format'
+import { formatBdt } from '../../lib/format'
 import { unpackText } from '../../lib/localeText'
 
 export function TrustBadges() {
@@ -73,76 +72,6 @@ export function OffersBox({ promos, settings }) {
         })}
       </ul>
     </div>
-  )
-}
-
-export function InfoTabs({ product, stock }) {
-  const { t, lang } = useLang()
-  const [tab, setTab] = useState('description')
-  const tabs = [
-    ['description', t('pdDescription')],
-    ['details', t('pdDetails')],
-    ['delivery', t('pdDelivery')],
-  ]
-  const sizes = [...new Set(product.variants.map((variant) => variant.size))]
-  const swatchLabel = product.category === 'watches' ? t('strap') : t('pdColors')
-
-  return (
-    <section>
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] ${
-              tab === id ? 'border-ink text-ink' : 'border-transparent text-neutral-500'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" className="py-4 text-sm leading-6 text-neutral-700">
-        {tab === 'description' && <p className="whitespace-pre-line">{product.description || t('pdNoDescription')}</p>}
-        {tab === 'details' && (
-          <dl className="divide-y divide-line rounded-lg border border-line">
-            {[
-              [t('pdCategory'), t(product.category)],
-              [swatchLabel, product.colors.map((color) => color.name).join(', ') || '—'],
-              [t('pdSizes'), sizes.join(', ') || '—'],
-              [t('pdAvailability'), stock > 0 ? t('pdInStock') : t('pdOutOfStock')],
-            ].map(([label, value]) => (
-              <div key={label} className="flex gap-4 px-3 py-2.5">
-                <dt className="w-28 shrink-0 text-neutral-500">{label}</dt>
-                <dd className="font-medium text-ink">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {tab === 'delivery' && (
-          <div className="space-y-3">
-            <p>
-              <span className="font-semibold text-ink">{t('pdDeliveryCharge')}:</span> {t('inside')} {formatBdt(DELIVERY_FEES.inside_dhaka)} · {t('outside')}{' '}
-              {formatBdt(DELIVERY_FEES.outside_dhaka)}
-            </p>
-            <ul className="space-y-2">
-              {POLICY_POINTS.slice(0, 4).map((point) => (
-                <li key={point.title.en}>
-                  <p className="font-semibold text-ink">{point.title[lang] || point.title.en}</p>
-                  <p className="text-[13px] text-neutral-600">{point.body[lang] || point.body.en}</p>
-                </li>
-              ))}
-            </ul>
-            <Link to="/policy/return-exchange" className="inline-block text-xs font-semibold underline">
-              {t('pdPolicyMore')}
-            </Link>
-          </div>
-        )}
-      </div>
-    </section>
   )
 }
 
