@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from 'react-router-dom'
 import OffersPanel from '../components/admin/OffersPanel'
 import OrdersPanel from '../components/admin/OrdersPanel'
 import ProductsPanel from '../components/admin/ProductsPanel'
+import SalesPanel from '../components/admin/SalesPanel'
 import { useAuth } from '../context/AuthContext'
 import { fieldClass } from '../lib/format'
 import { usePageTitle } from '../lib/usePageTitle'
@@ -101,6 +102,7 @@ export default function Admin() {
           ['/admin', 'Orders'],
           ['/admin/products', 'Products & Inventory'],
           ['/admin/offers', 'Offers & Promos'],
+          ['/admin/sales', 'Sales & Profit'],
         ].map(([path, label]) => (
           <NavLink
             key={path}
@@ -121,6 +123,7 @@ export default function Admin() {
           <Route index element={<OrdersPanel />} />
           <Route path="products" element={<ProductsPanel />} />
           <Route path="offers" element={<OffersPanel />} />
+          <Route path="sales" element={<SalesPanel />} />
         </Routes>
       </div>
     </section>
