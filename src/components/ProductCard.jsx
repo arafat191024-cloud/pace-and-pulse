@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../context/LanguageContext'
-import { imagesFor, sizesFor, stockFor } from '../lib/catalog'
+import { imagesFor, isNewProduct, sizesFor, stockFor } from '../lib/catalog'
 import { discountPercent, formatBdt } from '../lib/format'
 
-export default function ProductCard({ product }) {
+export default function ProductCard({ product, best = product.bestSeller }) {
   const { addItem, closeCart } = useCart()
   const { t } = useLang()
   const navigate = useNavigate()
@@ -14,6 +14,7 @@ export default function ProductCard({ product }) {
   const photos = imagesFor(product, color)
   const primary = photos[0]
   const percent = discountPercent(product)
+  const fresh = isNewProduct(product)
   const sizes = sizesFor(product, color)
   const stocked = sizes.filter((size) => stockFor(product, size, color) > 0)
 
@@ -63,6 +64,15 @@ export default function ProductCard({ product }) {
         {percent > 0 && (
           <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold text-white">
             {percent}% OFF
+          </span>
+        )}
+        {(best || fresh) && (
+          <span
+            className={`absolute right-1.5 top-1.5 z-10 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+              best ? 'bg-gold text-white' : 'bg-white text-ink ring-1 ring-ink/10'
+            }`}
+          >
+            {best ? t('bestBadge') : t('newBadge')}
           </span>
         )}
         {orderButton(

@@ -90,6 +90,7 @@ export function normalizeProduct(row) {
     compareAt,
     featured: row.is_featured === true,
     bestSeller: row.is_best_seller === true,
+    createdAt: row.created_at || null,
     badge: row.is_best_seller === true ? 'Best Seller' : row.is_featured === true ? 'Featured' : null,
     description: row.description || '',
     images,
@@ -163,4 +164,25 @@ async function fetchProducts() {
     ...product,
     product_variants: (variants.data || []).filter((variant) => variant.product_id === product.id),
   }))
+}
+
+// Units sold per product (last N days), from a public RPC that exposes no order details.
+// Returns null when the function is not installed yet, so callers can fall back.
+export async function loadBestSellerCounts(days = 30) {
+  if (!supabase) return null
+  try {
+    const result = await supabase.rpc('best_seller_counts', { p_days: days })
+    if (result.error) return null
+    return Object.fromEntries((result.data || []).map((row) => [row.product_id, Number(row.units) || 0]))
+  } catch {
+    return null
+  }
+}
+
+export const NEW_DAYS = 14
+
+export function isNewProduct(product, now = Date.now()) {
+  if (!product?.createdAt) return false
+  const age = now - new Date(product.createdAt).getTime()
+  return Number.isFinite(age) && age >= 0 && age <= NEW_DAYS * 86400000
 }
