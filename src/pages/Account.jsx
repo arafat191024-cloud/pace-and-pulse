@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext'
 import { useLang } from '../context/LanguageContext'
 import { BD_DISTRICTS } from '../data/bdLocations'
 import { bdPhone } from '../lib/auth'
-import GoogleButton from '../components/GoogleButton'
 import { formatBdt, fieldClass, labelClass } from '../lib/format'
 import { areasForDistrict } from '../lib/locations'
 import { listCustomerOrders } from '../lib/orders'
@@ -17,14 +16,12 @@ const COPY = {
     guest: 'Guest checkout stays open. An account is only for a saved cart, address, and order history.',
     login: 'Log in',
     signup: 'Sign up',
-    google: 'Continue with Google',
-    or: 'or with email',
     weak: 'Use at least 8 characters for the password.',
     email: 'Email',
     password: 'Password',
     submitLogin: 'Log in',
     submitSignup: 'Create account',
-    confirm: 'Check your email to confirm the account, then log in.',
+    confirm: 'We sent a confirmation link to your email. Click it, then log in here. Not in your inbox? Check Spam.',
     phoneLabel: 'Mobile number',
     profile: 'Saved delivery details',
     name: 'Full name',
@@ -44,14 +41,12 @@ const COPY = {
     guest: 'গেস্ট চেকআউট খোলা থাকবে। অ্যাকাউন্ট শুধু কার্ট, ঠিকানা ও অর্ডার ইতিহাসের জন্য।',
     login: 'লগইন',
     signup: 'সাইন আপ',
-    google: 'Google দিয়ে চালিয়ে যান',
-    or: 'অথবা ইমেইল দিয়ে',
     weak: 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের দিন।',
     email: 'ইমেইল',
     password: 'পাসওয়ার্ড',
     submitLogin: 'লগইন',
     submitSignup: 'অ্যাকাউন্ট খুলুন',
-    confirm: 'নিশ্চিত করতে ইমেইল দেখুন, তারপর লগইন করুন।',
+    confirm: 'আপনার ইমেইলে একটি কনফার্মেশন লিংক পাঠানো হয়েছে। লিংকে ক্লিক করে এখানে লগইন করুন। ইনবক্সে না পেলে Spam ফোল্ডার দেখুন।',
     phoneLabel: 'মোবাইল নম্বর',
     profile: 'সেভ করা ডেলিভারি তথ্য',
     name: 'পুরো নাম',
@@ -119,7 +114,11 @@ export default function Account() {
     const result = mode === 'signup' ? await signUp(email, password) : await signIn(email, password)
     setPending(false)
     if (result.error) setError(result.error)
-    else if (result.needsConfirm) setMessage(copy.confirm)
+    else if (result.needsConfirm) {
+      setMessage(copy.confirm)
+      setMode('login')
+      setPassword('')
+    }
   }
 
   async function save(event) {
@@ -151,12 +150,6 @@ export default function Account() {
         <p className="mt-8 text-sm text-neutral-500">…</p>
       ) : !user ? (
         <div className="mt-8 max-w-md border border-line bg-white p-5">
-          <GoogleButton label={copy.google} onError={setError} />
-          <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-[0.14em] text-neutral-400">
-            <span className="h-px flex-1 bg-line" />
-            {copy.or}
-            <span className="h-px flex-1 bg-line" />
-          </div>
           <div className="grid grid-cols-2 gap-2">
             {[
               ['login', copy.login],

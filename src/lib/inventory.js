@@ -23,7 +23,7 @@ export async function uploadImageFiles(files, folder) {
   requireClient()
   const uploaded = []
   for (const file of files) {
-    const prepared = await toUploadFile(file)
+    const prepared = await toUploadFile(file, folder === 'banners' ? 'banner' : 'product')
     const path = `${folder}/${crypto.randomUUID?.() || Date.now()}.${prepared.ext}`
     const result = await supabase.storage.from('product-images').upload(path, prepared.blob, {
       contentType: prepared.type,
