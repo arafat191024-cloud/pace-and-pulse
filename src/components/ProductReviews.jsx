@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import GoogleButton from './GoogleButton'
 import { useAuth } from '../context/AuthContext'
 import { useLang } from '../context/LanguageContext'
 import { fieldClass } from '../lib/format'
@@ -235,6 +236,9 @@ export default function ProductReviews({ product }) {
             ) : (
               <div className="mt-6 max-w-xl rounded-lg border border-line p-4">
                 <p className="text-sm text-neutral-700">{copy.prompt}</p>
+                <div className="mt-3">
+                  <GoogleButton returnTo={`/product/${product.slug}`} onError={setError} />
+                </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => setShowSignIn((current) => !current)} className="h-11 bg-ink px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white">
                     {copy.signIn}

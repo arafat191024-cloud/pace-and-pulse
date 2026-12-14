@@ -102,6 +102,22 @@ export function AuthProvider({ children }) {
       return { error: '', user: result.data.user, needsConfirm: !result.data.session }
     }
 
+    async function signInWithGoogle(returnTo = '/account') {
+      if (!supabase) return { error: 'Supabase is not configured.' }
+      const path = typeof returnTo === 'string' && returnTo.startsWith('/') ? returnTo : '/account'
+      const result = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}${path}`, queryParams: { prompt: 'select_account' } },
+      })
+      if (result.error) {
+        const text = /provider is not enabled|unsupported provider/i.test(result.error.message || '')
+          ? 'Google sign-in is not switched on yet. Please use email and password for now.'
+          : friendlyError(result.error)
+        return { error: text }
+      }
+      return { error: '' }
+    }
+
     async function signOut() {
       if (!supabase) return
       await supabase.auth.signOut()
@@ -162,6 +178,7 @@ export function AuthProvider({ children }) {
       isAdmin: isAdminEmail(user?.email),
       signIn,
       signUp,
+      signInWithGoogle,
       signOut,
       sendPhoneOtp,
       verifyPhoneOtp,
